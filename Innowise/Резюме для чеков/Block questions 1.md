@@ -40,7 +40,8 @@ custom-width: 80
 > 
 > I moved the guarantee into the database. I added a unique index on `(poll_id, session_id)` and handled the uniqueness violation as "already voted". I also counted votes inside a transaction. The lesson is that invariants must be enforced by the database and not only by the application, and that load tests find problems that code review does not.
 
-> [!tip] Another failure story The interviewer in the transcript asked about an estimation failure. If you are asked about a time management or planning mistake, use a real case of yours. A good structure is: what I promised, what really happened, what I changed (for example, estimating with a buffer and splitting a task into smaller tickets).
+> [!tip] Another failure story 
+> The interviewer in the transcript asked about an estimation failure. If you are asked about a time management or planning mistake, use a real case of yours. A good structure is: what I promised, what really happened, what I changed (for example, estimating with a buffer and splitting a task into smaller tickets).
 
 ## Q4 How you stay up to date
 
