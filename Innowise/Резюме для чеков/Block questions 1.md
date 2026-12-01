@@ -33,7 +33,7 @@ custom-width: 80
 > 
 > **Diagnosis.** I did not start with a fix. I measured with Webprofiler and Devel, and I saw that the assignee, the status and the attachments were loaded separately for every card, which is a classic N+1 problem. Also, a part of the queries came from a Views block that ignored the cache.
 > 
-> **Decision.** I considered three options: a full cache of the page, a rewrite of the board in React with a separate API, or a fix of the data loading. I chose the third, because it was the smallest change with the biggest effect, and it did not add a second rendering stack. I used EntityQuery to get the IDs, `loadMultiple()` for batch loading, bulk preloading of users, and render cache with correct cache tags and contexts, so only the changed card is invalidated.
+> **Decision.**  I chose a fix of the data loading, because it was the smallest change with the biggest effect, and it did not add a second rendering stack. I used EntityQuery to get the IDs, `loadMultiple()` for batch loading, bulk preloading of users, and render cache with correct cache tags and contexts, so only the changed card is invalidated.
 > 
 > **Result.** [About 25 queries and 0.6 s]. But the most important part came after the fix. I added a kernel test that fails if the board needs more than a fixed number of queries for 50 cards. So the performance did not depend on someone's memory, and the regression was caught in CI.
 > 
