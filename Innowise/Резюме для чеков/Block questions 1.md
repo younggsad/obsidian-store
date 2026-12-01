@@ -51,7 +51,8 @@ custom-width: 80
 > 
 > **What I changed in the process.** I added a point to our review checklist: every new behavior must be idempotent. I also described the pattern in a short note for the team, so the mistake was not repeated by someone else. Defence in depth helped here: the server did not trust the client.
 
-> [!tip] A planning failure (extra, if asked) If they ask about an estimation mistake, you can use this example, but adjust it to a real case: "[I estimated the import of legacy tasks from CSV by the number of rows, but the real problem was the data quality: missing users and inconsistent statuses. The import took [twice] longer than I said. I told the analyst early, when I saw the first sample, and we cut the scope. Since then, I make a short spike with real data before I give an estimate, and I give a range, not one number.]"
+> [!tip] A planning failure (extra, if asked) If they ask about an estimation mistake, you can use this example, but adjust it to a real case: 
+> I estimated the import of legacy tasks from CSV by the number of rows, but the real problem was the data quality: missing users and inconsistent statuses. The import took [twice] longer than I said. I told the analyst early, when I saw the first sample, and we cut the scope. Since then, I make a short spike with real data before I give an estimate, and I give a range, not one number.
 
 ## Q4 Growth and staying up to date
 
