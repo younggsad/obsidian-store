@@ -15,16 +15,6 @@ custom-width: 80
 ---
 # Block 1 About you and behavioral questions
 
-## Q1 Introduce yourself
-
-> [!question] Tell me about yourself, your background and your recent projects.
-> 
-> I'm Evgeniy, a Software Engineer with 5 years of experience. I started working during my studies at the University of Warsaw, so by graduation I already had about two years of production experience. My main stack is PHP and Drupal, with TypeScript, React and Node.js as a second one, so I can take a feature from the database schema to the user interface.
-> 
-> My latest big project is DrupalJira, an internal Jira-like system on Drupal 11 and PHP 8.4, for a team of about six people. I owned the backend design of the Kanban board, the `time_log` entity, the task lifecycle on Workflows and Content Moderation, and the statistics service. I also took care of the engineering side: the quality gates (PHPCS, PHPStan, GrumPHP, PHPUnit, Playwright), the Docker image and the deployment to AWS.
-> 
-> What I value in my work is that business rules live on the server, that the code is covered by tests at the right level, and that a release is a boring event. When the tech lead was on vacation, I acted as a tech lead: I ran sprint planning, kept the review queue moving and coordinated a production hotfix.
-
 ## Q2 The hardest technical problem
 
 > [!question] Tell me about a complex situation you faced and how you solved it.
