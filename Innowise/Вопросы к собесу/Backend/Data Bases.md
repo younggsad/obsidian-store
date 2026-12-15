@@ -983,32 +983,105 @@ This design creates three types of anomalies:
 
 The solution is to separate customers and orders into different tables.
 
-## First Normal Form (1NF)
+## **First Normal Form (1NF)**
 
-1NF требует, чтобы значения атрибутов соответствовали атомарной структуре выбранной реляционной модели. Также не должно быть повторяющихся групп столбцов вроде phone1, phone2, phone3.
+Первая нормальная форма (1NF) требует, чтобы в каждой ячейке таблицы хранилось одно значение, а не список или набор значений. Также в таблице не должно быть повторяющихся групп столбцов, например `phone1`, `phone2`, `phone3`. Если у одного пользователя несколько телефонных номеров, лучше вынести их в отдельную таблицу и связать с пользователем через `user_id`.
 
-First Normal Form requires attributes to contain atomic values according to the chosen relational model. Tables should not contain repeating groups of columns such as phone1, phone2, and phone3.
+First Normal Form requires each column to contain a single value in each row, rather than a list or collection of values. A table should also avoid repeating groups of columns, such as `phone1`, `phone2`, and `phone3`. For example, if a user has multiple phone numbers, they should be stored in a separate table linked to the user through `user_id`.
 
-## Second Normal Form (2NF)
+## **Second Normal Form (2NF)**
 
-2NF требует соблюдения 1NF и отсутствия частичных зависимостей неключевых атрибутов от составного кандидатного ключа.
+Вторая нормальная форма (2NF) требует соблюдения 1NF и отсутствия частичных зависимостей. Это означает, что каждый неключевой атрибут должен зависеть от всего составного кандидатного ключа, а не только от его части.
 
-Если первичный ключ состоит из student_id и course_id, student_name не должен зависеть только от student_id внутри этой таблицы.
+**Пример:**
 
-Second Normal Form requires a table to satisfy 1NF and ensures that every non-key attribute depends on the entire candidate key rather than only part of a composite key.
+Представим таблицу `student_courses`, в которой составной первичный ключ состоит из `student_id` и `course_id`.
 
-For example, if the primary key consists of student_id and course_id, student_name should not depend only on student_id in that table.
+|student_id|course_id|student_name|course_name|grade|
+|---|---|---|---|---|
+|1|101|John|PHP|90|
+|1|102|John|SQL|85|
 
-## Third Normal Form (3NF)
+Проблема:
 
-3NF требует соблюдения 2NF и отсутствия недопустимых транзитивных зависимостей неключевых атрибутов от кандидатных ключей.
+- `student_name` зависит только от `student_id`.
+    
+- `course_name` зависит только от `course_id`.
+    
+- `grade` зависит от комбинации `student_id` и `course_id`.
+    
 
-Например, если city_id определяет city_name, то city_name лучше хранить в отдельной таблице cities, а не дублировать в orders.
+Таким образом, `student_name` и `course_name` зависят только от части составного ключа. Это нарушает 2NF.
 
-Third Normal Form requires a table to satisfy 2NF and eliminates problematic transitive dependencies of non-key attributes on candidate keys.
+**Правильное решение:** разделить данные на три таблицы:
 
-For example, if city_id determines city_name, city_name should generally be stored in a separate cities table instead of being repeated in orders.
+- `students(student_id, student_name)`
+    
+- `courses(course_id, course_name)`
+    
+- `student_courses(student_id, course_id, grade)`
+    
 
+Second Normal Form requires a table to satisfy 1NF and have no partial dependencies. This means that every non-key attribute must depend on the entire candidate key, not just part of a composite key.
+
+For example, if a table has a composite primary key consisting of `student_id` and `course_id`, `student_name` should depend only on `student_id`, while `course_name` should depend only on `course_id`. Both attributes should be moved to their respective tables.
+
+The `grade` attribute depends on the combination of both columns, so it belongs in the `student_courses` table.
+
+## **Third Normal Form (3NF)**
+
+**Русский**
+
+Третья нормальная форма (3NF) требует соблюдения 2NF и отсутствия транзитивных зависимостей неключевых атрибутов от ключа.
+
+Проще говоря, неключевые атрибуты должны зависеть непосредственно от ключа, а не от других неключевых атрибутов.
+
+**Пример:**
+
+Представим таблицу `orders`:
+
+|order_id|customer_name|city_id|city_name|
+|---|---|---|---|
+|1|John|10|Warsaw|
+|2|Mike|10|Warsaw|
+
+Проблема:
+
+- `order_id` определяет `city_id`.
+    
+- `city_id` определяет `city_name`.
+    
+- Следовательно, `city_name` зависит от `order_id` не напрямую, а через `city_id`.
+    
+
+Это транзитивная зависимость.
+
+**Правильное решение:** вынести информацию о городах в отдельную таблицу:
+
+**orders**
+
+|order_id|customer_name|city_id|
+|---|---|---|
+|1|John|10|
+|2|Mike|10|
+
+**cities**
+
+|city_id|city_name|
+|---|---|
+|10|Warsaw|
+
+Теперь информация о городе хранится в одном месте, а заказ ссылается на него через `city_id`.
+
+**English**
+
+Third Normal Form requires a table to satisfy 2NF and have no transitive dependencies of non-key attributes on candidate keys.
+
+In simpler terms, non-key attributes should depend directly on the key, not on other non-key attributes.
+
+For example, in an `orders` table, `city_name` may depend on `city_id`, while `city_id` depends on `order_id`. This creates a transitive dependency.
+
+The solution is to move city information into a separate `cities` table and reference it through `city_id`.
 ## BCNF
 
 BCNF — более строгая форма нормализации, чем 3NF. Для каждой нетривиальной функциональной зависимости детерминант должен быть суперключом.
