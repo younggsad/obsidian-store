@@ -1024,17 +1024,11 @@ First Normal Form requires each column to contain a single value in each row, ra
 
 Second Normal Form requires a table to satisfy 1NF and have no partial dependencies. This means that every non-key attribute must depend on the entire candidate key, not just part of a composite key.
 
-For example, if a table has a composite primary key consisting of `student_id` and `course_id`, `student_name` should depend only on `student_id`, while `course_name` should depend only on `course_id`. Both attributes should be moved to their respective tables.
-
-The `grade` attribute depends on the combination of both columns, so it belongs in the `student_courses` table.
+For example, if a table has a composite primary key consisting of `student_id` and `course_id`, `student_name` should depend only on `student_id`, while `course_name` should depend only on `course_id`. Both attributes should be moved to their respective tables. The `grade` attribute depends on the combination of both columns, so it belongs in the `student_courses` table.
 
 ## **Third Normal Form (3NF)**
 
-**Русский**
-
-Третья нормальная форма (3NF) требует соблюдения 2NF и отсутствия транзитивных зависимостей неключевых атрибутов от ключа.
-
-Проще говоря, неключевые атрибуты должны зависеть непосредственно от ключа, а не от других неключевых атрибутов.
+Третья нормальная форма (3NF) требует соблюдения 2NF и отсутствия транзитивных зависимостей неключевых атрибутов от ключа. Проще говоря, неключевые атрибуты должны зависеть непосредственно от ключа, а не от других неключевых атрибутов.
 
 **Пример:**
 
@@ -1073,15 +1067,11 @@ The `grade` attribute depends on the combination of both columns, so it belongs 
 
 Теперь информация о городе хранится в одном месте, а заказ ссылается на него через `city_id`.
 
-**English**
 
-Third Normal Form requires a table to satisfy 2NF and have no transitive dependencies of non-key attributes on candidate keys.
+Third Normal Form requires a table to satisfy 2NF and have no transitive dependencies of non-key attributes on candidate keys. In simpler terms, non-key attributes should depend directly on the key, not on other non-key attributes.
 
-In simpler terms, non-key attributes should depend directly on the key, not on other non-key attributes.
+For example, in an `orders` table, `city_name` may depend on `city_id`, while `city_id` depends on `order_id`. This creates a transitive dependency. The solution is to move city information into a separate `cities` table and reference it through `city_id`.
 
-For example, in an `orders` table, `city_name` may depend on `city_id`, while `city_id` depends on `order_id`. This creates a transitive dependency.
-
-The solution is to move city information into a separate `cities` table and reference it through `city_id`.
 ## BCNF
 
 BCNF — более строгая форма нормализации, чем 3NF. Для каждой нетривиальной функциональной зависимости детерминант должен быть суперключом.
