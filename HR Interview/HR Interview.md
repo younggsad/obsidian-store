@@ -4,17 +4,17 @@ custom-width: 80
 ---
 #### Self-intro
 
-Hi, my name is Evgeniy. I'm a full-stack developer with about one and a half years of hands-on experience. My main stack is PHP and Drupal on the backend, and TypeScript, Node.js and React on the full-stack side. Right now I'm also learning Laravel.
+Hi, my name is Evgeniy. I'm a full-stack developer with about one and a half years of hands-on experience. My main stack is Node.js and TypeScript: Express.js and PostgreSQL with Prisma on the backend, and React and Next.js on the frontend. I also have a wider background in PHP and Drupal, and right now I'm learning Laravel. I think this broad stack helps me understand how different technologies solve the same problems.
 
-I study Information Systems and Technologies at BNTU, and at the same time I work on real projects. At Innowise I was part of a team of about seven people, where I built DrupalJira, an issue tracking system on Drupal 11. I was responsible for the Kanban board, sprints, time tracking and the CI/CD setup. I also build my own full-stack projects, for example a live voting app and an AI-powered analytics platform.
+I study Information Systems and Technologies at BNTU, and at the same time I work on real projects. I build full-stack applications in TypeScript, for example a live voting app with WebSocket results and an AI-powered analytics platform on Next.js and Express.js, with tests, CI and Docker. At Innowise I was part of a team of about seven people, where I built DrupalJira, an issue tracking system on Drupal 11. I was responsible for the Kanban board, in some ways frontend part and tests, I also help team lead with fixing bugs and documentation.
 
 I use AI tools like Claude Code and Codex every day, but I always review and test the result before it goes to production. I have certificates from the Innowise AI course and from the Anthropic courses for Claude Code.
 
-Now I'm looking for an internship in a strong team, where I can grow, work on real tasks and bring value from the first months. If you're interested in anything specific, I'm happy to tell you more.
+If you're interested in anything specific, I'm happy to tell you more.
 
 #### My path into IT
 
-I started with C languages, and I liked how logical programming is. Then I moved to frontend with JavaScript, TypeScript and React, and later I became interested in what happens behind the scenes, so I started working with Node.js, PostgreSQL, PHP and Drupal. This mix helps me see the full picture of a product, from the database to the user interface.
+I started with C languages, and I liked how logical programming is. Then I moved to frontend with JavaScript, TypeScript and React, and later I became interested in what happens behind the scenes, so I started building backends with Node.js, Express and PostgreSQL. Node.js and TypeScript became my main stack. Then I added PHP and Drupal, and this gave me a different view of architecture and teamwork on a big project. This mix helps me see the full picture of a product, from the database to the user interface.
 
 #### Daily routine
 
@@ -30,7 +30,7 @@ I'm looking for a company with a strong engineering culture, where I can learn f
 
 #### Why do you want to do an internship?
 
-I already have practical experience, but I know that the best way to grow is to work in a professional team, with code reviews, mentors and real production tasks. An internship is a good first step for me. I want to improve my skills, learn how a mature team works and become a full member of it.
+I already have practical experience with Node.js, TypeScript and React, but I know that the best way to grow is to work in a professional team, with code reviews, mentors and real production tasks. An internship is a good first step for me. I want to improve my skills, learn how a mature team works and become a full member of it.
 
 #### Tell me about a time when you worked in a team
 
@@ -48,15 +48,15 @@ First, I would listen carefully and try to understand the reasons behind the dec
 
 #### Why should we hire me?
 
-I'm motivated, responsible and I learn fast. I have already worked in a real team with Scrum, code reviews and CI, so I understand the full development process, and I will need less time to start working. I can take a feature from the database to the user interface, and I take ownership of my tasks. I also use AI tools in a safe way: they make me faster, but I'm still responsible for the quality.
+I'm motivated, responsible and I learn fast. I have already worked in a real team with Scrum, code reviews and CI, so I understand the full development process, and I will need less time to start working. I work with Node.js, TypeScript and React every day, and I also know PHP and Drupal, so I adapt quickly to new technologies. I can take a feature from the database to the user interface, and I take ownership of my tasks. I also use AI tools in a safe way: they make me faster, but I'm still responsible for the quality.
 
 #### What is your strongest technical skill?
 
-My strongest skill is backend development: designing data models, writing clean services and testing them. In Drupal I work with custom entities, services, workflows and the Migrate API. In Node.js I build REST APIs with Express, PostgreSQL and Prisma. I'm also comfortable with React and TypeScript on the frontend, so I can work across the whole stack.
+My strongest skill is building full-stack applications with Node.js and TypeScript. On the backend I build REST APIs with Express.js, PostgreSQL and Prisma, with Zod validation, authentication and tests in Vitest and Supertest. On the frontend I use React and Next.js with TanStack Query and React Hook Form. I also have strong backend experience in PHP and Drupal: custom entities, services, workflows and the Migrate API. So I can work across the whole stack and I'm not tied to one technology.
 
 #### What are you currently learning?
 
-Right now I'm learning Laravel and deepening my knowledge of PHP and application architecture. I also work on TypeScript, testing and clean code, because I want to write solutions that are easy to maintain. In parallel I study theory: databases, HTTP and networks.
+Right now I'm deepening my knowledge of Node.js and TypeScript, application architecture and testing. In parallel I'm learning Laravel, to extend my PHP and Drupal background. I also work on clean code, because I want to write solutions that are easy to maintain. I also study theory: databases, HTTP and networks.
 
 #### How do you keep your technical skills up to date?
 
