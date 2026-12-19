@@ -108,12 +108,8 @@ I'm interested in a paid internship. At this stage, the experience, the mentorin
 
 - Could you tell me more about the company, its products and its clients?
 - Is the internship paid?
-- How long does the internship last, and what happens after it? Is there a chance to continue as a full-time developer?
 - Where is the office located? Is the work in the office, remote or hybrid?
-- How does the internship go? Will I have a mentor?
-- What tasks will I work on during the first months? Will they be real project tasks?
-- What does the development team look like, and which technologies does it use?
-- How do you organize code reviews, testing and deployments?
+- How does the internship go?
 - What opportunities are there for learning and professional growth?
-- What are your expectations from an intern in the first months?
+- What are your expectations from an intern?
 - What are the next steps in the interview process?
