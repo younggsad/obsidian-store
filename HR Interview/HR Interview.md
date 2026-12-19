@@ -38,13 +38,13 @@ My main team experience is the DrupalJira project at Innowise. DrupalJira is an 
 
 We worked with Scrum and two-week sprints, with planning, daily stand-ups, demos and retrospectives. The process was simple. The analyst wrote the requirements, and I took a ticket, clarified the acceptance criteria and worked in a feature branch. If a decision affected the architecture, I discussed it with the tech lead before coding. Every pull request had to pass CI and get a review from at least one colleague.
 
-My role was a backend-oriented full-stack developer. I built the custom modules for the Kanban board, sprints and task statuses, the time_log entity, and the quality and CI setup. I kept pull requests small, so reviews were fast, and I added tests together with each feature. With the frontend developer I agreed on the data contract in advance, and with QA I discussed the test scenarios before the work started. When the tech lead was on vacation, I took over part of their duties: I ran sprint planning, handled the code review queue and coordinated an urgent production fix.
+My role was a backend-oriented full-stack developer. I built the custom modules for the Kanban board,  in some ways frontend part and tests, I also help team lead with fixing bugs and documentation. I kept pull requests small, so reviews were fast, and I added tests together with each feature. With the frontend developer I agreed on the data contract in advance, and with QA I discussed the test scenarios before the work started.
 
 This project taught me that good communication is as important as good code.
 
 #### What would you do if you disagreed with a teammate's decision?
 
-First, I would listen carefully and try to understand the reasons behind the decision. Then I would explain my point of view with arguments, and we would compare the pros and cons of both options. If their solution is better, I will accept it and learn from it. If we can't agree, we can ask the tech lead for a final decision. The most important thing is the result of the team, not who was right.
+First, I would listen carefully and try to understand the reasons behind the decision. Then I would explain my point of view with arguments, and we would compare the pros and cons of both options. If their solution is better, I will accept it and learn from it. The most important thing is the result of the team, not who was right.
 
 #### Why should we hire me?
 
