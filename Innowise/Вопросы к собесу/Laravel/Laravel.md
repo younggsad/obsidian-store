@@ -187,7 +187,7 @@ Route::fallback(fn () => abort(404));
 |destroy|DELETE|`/tasks/{task}`|
 
 ### 3.1. Model Binding
-
+  
 - **Неявный:** тип `Task $task` и параметр `{task}`.
 - **По другому полю:** `{project:slug}` или `getRouteKeyName()`.
 - **Явный:** `Route::model()` / `Route::bind()`.
