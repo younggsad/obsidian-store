@@ -156,7 +156,8 @@ defer(fn () => Analytics::track('task.viewed')); // после отправки 
 
 ## Блок 3. Маршрутизация
 
-> [!abstract] Кратко Маршрут связывает метод и URL с действием.
+> [!abstract] Кратко 
+> Маршрут связывает метод и URL с действием.
 
 ```php
 Route::get('/tasks', [TaskController::class, 'index'])->name('tasks.index');
