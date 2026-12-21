@@ -1,423 +1,847 @@
 ---
 custom-width: 80
 ---
-
 ---
-# Laravel: конспект по теории
+## Карта тем
 
-Конспект для изучения и подготовки к собеседованию. Версия: Laravel 13 (PHP 8.3+). Сквозной пример — трекер задач: `Project`, `Task`, `TimeLog` (как в DrupalJira).
-
-## Карта: что за что отвечает
-
-|Тема|За что отвечает|Ключевые понятия|
-|---|---|---|
-|1. Жизненный цикл и структура|путь запроса|`public/index.php`, `bootstrap/app.php`|
-|2. Маршруты и контроллеры|какой код обрабатывает URL|routing, model binding|
-|3. Middleware|фильтры до и после запроса|auth, throttle, CSRF|
-|4. Container, DI, Providers|зависимости и сборка приложения|`bind`, `singleton`, фасады|
-|5. Конфигурация|настройки окружения|`.env`, `config/`|
-|6. База данных|структура и тестовые данные|миграции, сиды, фабрики|
-|7. Eloquent|работа с данными|модели, связи, N+1|
-|8. Валидация|проверка входных данных|Form Request|
-|9. Blade|HTML|layouts, компоненты|
-|10. API|данные для фронтенда|Resources, Sanctum|
-|11. Auth|кто ты и что можно|guards, gates, policies|
-|12. Очереди и расписание|фоновая работа|jobs, scheduler|
-|13. События|слабая связанность|events, listeners, observers|
-|14. Кэш и производительность|скорость|`Cache`, оптимизация|
-|15. Безопасность|защита|CSRF, XSS, SQL-инъекции|
-|16. Тестирование|проверка поведения|Pest, PHPUnit|
+|Часть|Блоки|
+|---|---|
+|I. Основы|0. PHP · 1. Старт и структура · 2. Жизненный цикл|
+|II. HTTP|3. Маршруты · 4. Контроллеры, Request, Response · 5. Middleware · 6. Валидация · 7. Ошибки и логи|
+|III. Ядро|8. Container и DI · 9. Providers · 10. Фасады и контракты · 11. Конфигурация|
+|IV. Данные|12. Миграции · 13. Query Builder · 14. Eloquent · 15. Связи · 16. Eloquent: продвинутое · 17. Транзакции и блокировки · 18. Коллекции|
+|V. Интерфейсы|19. Blade и фронтенд · 20. API · 21. Аутентификация · 22. Авторизация|
+|VI. Асинхронность|23. Очереди · 24. События · 25. Уведомления и почта · 26. Планировщик и команды|
+|VII. Инфраструктура|27. Кэш · 28. Файлы и HTTP-клиент · 29. Безопасность · 30. Производительность · 31. Деплой|
+|VIII. Качество|32. Тестирование · 33. Архитектура · 34. Пакеты и экосистема · 35. System design|
 
 ---
 
-## Блок 1. Жизненный цикл запроса и структура
+# Часть I. Основы
 
-> [!abstract] Кратко Все запросы входят через `public/index.php`. Дальше создаётся приложение, загружаются провайдеры, запрос проходит middleware, попадает в маршрут и контроллер, ответ идёт обратно.
+## Блок 0. PHP, без которого Laravel не понять
 
-### 1.1. Путь запроса
+> [!abstract] 
+> Кратко Laravel активно использует ООП, замыкания, интерфейсы, трейты, атрибуты и рефлексию.
 
-`public/index.php` → `bootstrap/app.php` → Service Providers → глобальные middleware → Router → middleware маршрута → Controller → Response
+### 0.1. ООП
 
-### 1.2. Структура проекта
+- **Класс / объект** — шаблон и экземпляр.
+- **Инкапсуляция** — `public`, `protected`, `private`.
+- **Наследование** — `extends`, только один родитель.
+- **Интерфейс** — контракт: какие методы есть. Можно реализовать несколько.
+- **Абстрактный класс** — общая реализация + обязательные методы.
+- **Трейт** — переиспользование кода без наследования (`HasFactory`, `SoftDeletes`).
+- **Полиморфизм** — разные реализации одного контракта.
+
+### 0.2. Современный PHP
+
+```php
+enum TaskStatus: string
+{
+    case Todo = 'todo';
+    case Done = 'done';
+}
+
+final class TaskData
+{
+    public function __construct(
+        public readonly string $title,          // promotion + readonly
+        public readonly ?int $assigneeId = null,
+    ) {}
+}
+
+$label = match ($status) {
+    TaskStatus::Todo => 'Новая',
+    TaskStatus::Done => 'Готова',
+};
+
+$city = $user?->address?->city ?? 'неизвестно';   // nullsafe
+$ids  = array_map(fn ($t) => $t->id, $tasks);     // стрелочная функция
+```
+
+### 0.3. Что стоит за «магией»
+
+- **Reflection** — контейнер читает типы конструктора и создаёт зависимости.
+- **Магические методы** — `__get` (атрибуты модели), `__call`, `__callStatic` (фасады, scopes).
+- **Composer autoload (PSR-4)** — пространство имён соответствует папке: `App\Models\Task` → `app/Models/Task.php`.
+
+### 0.4. Как работает PHP на сервере
+
+Классический PHP-FPM: каждый запрос стартует с чистого состояния, после ответа память освобождается. OPcache хранит скомпилированный байткод. **Senior:** при Octane и в воркерах очередей процесс живёт долго, поэтому состояние между запросами сохраняется.
+
+> [!question] Вопросы **Интерфейс или абстрактный класс?**
+> 
+> Интерфейс — когда нужен только контракт. Абстрактный класс — когда есть общий код для наследников.
+> 
+> **Зачем трейты и чем они опасны?**
+> 
+> Дают общий код разным классам. Опасны скрытыми зависимостями и конфликтами имён.
+
+---
+
+## Блок 1. Старт проекта и структура
+
+> [!abstract] Кратко 
+> Проект создают через Composer или инсталлятор Laravel, управляют им через Artisan.
+
+```bash
+composer create-project laravel/laravel tracker
+cd tracker
+php artisan serve          # локальный сервер
+composer run dev           # сервер, очередь, логи и Vite вместе
+```
+
+Локальное окружение: Herd, Sail (Docker), DDEV или свой Docker Compose.
 
 |Папка|Что внутри|
 |---|---|
-|`app/`|модели, контроллеры, сервисы, jobs, policies|
-|`bootstrap/app.php`|настройка маршрутов, middleware, исключений|
-|`config/`|конфигурация|
+|`app/Http`|контроллеры, middleware, requests, resources|
+|`app/Models`|модели|
+|`app/Providers`|провайдеры|
+|`bootstrap/app.php`|маршруты, middleware, исключения|
+|`bootstrap/providers.php`|список провайдеров|
+|`config/`|конфиги|
 |`database/`|миграции, фабрики, сиды|
-|`routes/`|`web.php`, `api.php`, `console.php`|
-|`resources/`|Blade-шаблоны, CSS, JS|
-|`public/`|единственная папка, доступная из веба|
-|`storage/`|логи, файлы, кэш|
-|`tests/`|тесты|
+|`routes/`|`web.php`, `api.php`, `console.php`, `channels.php`|
+|`resources/`|Blade, CSS, JS|
+|`storage/`|логи, кэш, загруженные файлы|
+|`public/`|точка входа и публичные файлы|
 
-### 1.3. MVC
-
-- **Model** — данные и связи.
-- **View** — отображение (Blade).
-- **Controller** — принимает запрос, вызывает логику, возвращает ответ.
-
-Сложную бизнес-логику выносят в сервисы или action-классы.
-
-### 1.4. Artisan
+Начиная с Laravel 11 структура облегчённая: нет `Http/Kernel.php` и `Console/Kernel.php`, настройка идёт в `bootstrap/app.php`. В старых проектах эти файлы могут остаться.
 
 ```bash
-php artisan make:model Task -mfc   # модель, миграция, фабрика, контроллер
+php artisan make:model Task -a   # модель, миграция, фабрика, сид, policy, контроллер, requests
 php artisan route:list
-php artisan migrate
-php artisan tinker                 # консоль приложения
+php artisan about
+php artisan tinker
 ```
-
-> [!question] Вопросы **Где точка входа?**
-> 
-> `public/index.php`.
-> 
-> **Почему веб-сервер смотрит в `public/`?**
-> 
-> Чтобы код и `.env` не были доступны по URL.
 
 ---
 
-## Блок 2. Маршруты и контроллеры
+## Блок 2. Жизненный цикл запроса
 
-> [!abstract] Кратко Маршрут связывает HTTP-метод и URL с кодом. `web.php` — сессии и CSRF, `api.php` — без состояния, с префиксом `/api` (подключается командой `php artisan install:api`).
+> [!abstract] Кратко Самый частый вопрос на собеседовании: что происходит от запроса до ответа.
 
-### 2.1. Маршруты
-
-```php
-Route::get('/tasks/{task}', [TaskController::class, 'show'])->name('tasks.show');
-
-Route::middleware('auth')->prefix('admin')->group(function () {
-    Route::resource('projects', ProjectController::class);
-});
-```
-
-`Route::resource` создаёт 7 маршрутов: index, create, store, show, edit, update, destroy. `apiResource` — 5 (без create и edit).
-
-### 2.2. Route Model Binding
+1. Веб-сервер передаёт запрос в `public/index.php`.
+2. Подключается автозагрузчик Composer.
+3. `bootstrap/app.php` создаёт экземпляр `Application` (он же service container).
+4. HTTP Kernel выполняет bootstrappers: `.env`, конфиги, обработка ошибок, фасады.
+5. У всех провайдеров вызывается `register()`, потом `boot()`.
+6. Запрос проходит глобальные middleware (pipeline).
+7. Router находит маршрут, выполняются middleware группы и маршрута.
+8. Контейнер создаёт контроллер и подставляет зависимости.
+9. Form Request проверяет права и данные.
+10. Результат превращается в `Response` и идёт обратно через middleware.
+11. Ответ отправляется, затем выполняются terminable middleware и `defer()`.
 
 ```php
-public function show(Task $task) // Laravel сам найдёт Task по id, иначе 404
-{
-    return view('tasks.show', compact('task'));
-}
+defer(fn () => Analytics::track('task.viewed')); // после отправки ответа
 ```
 
-Другое поле: `/projects/{project:slug}`.
+Для консоли путь похожий: файл `artisan` → Console Kernel → команда.
 
-### 2.3. Виды контроллеров
-
-- обычный — несколько действий;
-- resource — CRUD;
-- invokable — одно действие в `__invoke()`.
-
-> [!question] Вопросы **Зачем имена маршрутов?**
+> [!question] Вопросы **Где загружается приложение и что делает Kernel?**
 > 
-> `route('tasks.show', $task)` не сломается при смене URL.
+> Приложение создаётся в `bootstrap/app.php`. Kernel загружает окружение и провайдеры и прогоняет запрос через middleware к роутеру.
 > 
-> **Что такое model binding?**
+> **Чем отличается жизненный цикл в Octane?** (Senior)
 > 
-> Автоматическая подстановка модели по параметру маршрута.
+> Приложение загружается один раз и живёт в памяти, каждый запрос получает копию. Нельзя хранить запрос, пользователя и накопительные массивы в singleton и static.
 
 ---
 
-## Блок 3. Middleware
+# Часть II. HTTP
 
-> [!abstract] Кратко Слой между запросом и контроллером: может пропустить, изменить или отклонить запрос.
+## Блок 3. Маршрутизация
+
+> [!abstract] Кратко Маршрут связывает метод и URL с действием.
 
 ```php
-class EnsureProjectMember
+Route::get('/tasks', [TaskController::class, 'index'])->name('tasks.index');
+Route::post('/tasks', [TaskController::class, 'store']);
+Route::match(['put', 'patch'], '/tasks/{task}', [TaskController::class, 'update']);
+
+Route::get('/users/{user}/tasks/{task?}', ...)->whereNumber('user');
+
+Route::middleware(['auth', 'verified'])
+    ->prefix('projects')
+    ->name('projects.')
+    ->group(function () {
+        Route::resource('{project}/tasks', TaskController::class)->scoped();
+    });
+
+Route::fallback(fn () => abort(404));
+```
+
+|Метод resource|HTTP|URL|
+|---|---|---|
+|index|GET|`/tasks`|
+|create|GET|`/tasks/create`|
+|store|POST|`/tasks`|
+|show|GET|`/tasks/{task}`|
+|edit|GET|`/tasks/{task}/edit`|
+|update|PUT/PATCH|`/tasks/{task}`|
+|destroy|DELETE|`/tasks/{task}`|
+
+### 3.1. Model Binding
+
+- **Неявный:** тип `Task $task` и параметр `{task}`.
+- **По другому полю:** `{project:slug}` или `getRouteKeyName()`.
+- **Явный:** `Route::model()` / `Route::bind()`.
+- **Scoped:** `/projects/{project}/tasks/{task}` — задача ищется только внутри проекта. Защищает от подмены id.
+
+### 3.2. Дополнительно
+
+- `throttle:api`, свои лимиты через `RateLimiter::for()`.
+- Подписанные URL: `URL::temporarySignedRoute()` + middleware `signed`.
+- `php artisan route:cache` ускоряет регистрацию маршрутов.
+
+```php
+RateLimiter::for('api', fn (Request $r) =>
+    Limit::perMinute(60)->by($r->user()?->id ?: $r->ip()));
+```
+
+> [!question] Вопросы **PUT и PATCH?**
+> 
+> PUT заменяет ресурс целиком, PATCH меняет часть. PUT идемпотентен, PATCH не обязан быть.
+> 
+> **Какие методы идемпотентны?**
+> 
+> GET, PUT, DELETE. POST — нет, поэтому для платежей используют idempotency key.
+
+---
+
+## Блок 4. Контроллеры, Request, Response
+
+> [!abstract] Кратко Контроллер тонкий: принять, проверить, вызвать логику, ответить.
+
+```php
+class CompleteTaskController
 {
-    public function handle(Request $request, Closure $next): Response
+    public function __invoke(Task $task, CompleteTask $action): RedirectResponse
     {
-        $project = $request->route('project');
-        abort_unless($project->members->contains($request->user()), 403);
+        Gate::authorize('update', $task);
+        $action->handle($task);
 
-        return $next($request);
+        return back()->with('status', 'Задача закрыта');
     }
 }
 ```
 
-Регистрация в `bootstrap/app.php`:
+### 4.1. Request
+
+```php
+$request->input('title');
+$request->integer('page', 1);
+$request->boolean('archived');
+$request->only(['title', 'status']);
+$request->filled('search');
+$request->file('avatar');
+$request->bearerToken();
+$request->user();
+```
+
+### 4.2. Response
+
+```php
+return view('tasks.show', ['task' => $task]);
+return response()->json($data, 201);
+return to_route('tasks.show', $task);
+return response()->streamDownload($callback, 'report.csv');
+```
+
+**Session** хранит данные между запросами (драйверы: database, redis, file, cookie). **Flash** живёт до следующего запроса.
+
+---
+
+## Блок 5. Middleware
+
+> [!abstract] Кратко Цепочка слоёв вокруг запроса. Реализована паттерном Pipeline (Chain of Responsibility).
+
+```php
+class LogSlowRequests
+{
+    public function handle(Request $request, Closure $next, int $ms = 500): Response
+    {
+        $start = microtime(true);
+        $response = $next($request);
+
+        if ((microtime(true) - $start) * 1000 > $ms) {
+            Log::warning('slow request', ['url' => $request->fullUrl()]);
+        }
+
+        return $response;
+    }
+}
+```
 
 ```php
 ->withMiddleware(function (Middleware $middleware) {
-    $middleware->alias(['member' => EnsureProjectMember::class]);
+    $middleware->append(AddRequestId::class);          // глобально
+    $middleware->web(append: [SetLocale::class]);      // в группу
+    $middleware->alias(['slow' => LogSlowRequests::class]);
 })
 ```
 
-- Код **до** `$next()` выполняется на входе, **после** — на выходе.
-- Встроенные: `auth`, `guest`, `throttle`, `verified`, `can`.
-
-> [!question] Вопросы **Middleware или Policy?**
-> 
-> Middleware фильтрует запрос в целом, Policy решает, можно ли конкретное действие над конкретной моделью.
+- Параметры: `->middleware('slow:1000')`.
+- Группа `web`: cookies, сессия, защита от CSRF, bindings. Группа `api`: без состояния.
+- **Terminable**: метод `terminate()` выполняется после отправки ответа.
+- **Senior:** порядок важен (сессия раньше auth, auth раньше проверки прав), есть настройка приоритета.
 
 ---
 
-## Блок 4. Service Container, DI, Providers, фасады
+## Блок 6. Валидация
 
-> [!abstract] Кратко Контейнер создаёт объекты и подставляет зависимости. Провайдеры объясняют ему, как это делать.
-
-### 4.1. Dependency Injection
-
-```php
-class TaskController
-{
-    public function __construct(private TaskStatService $stats) {}
-}
-```
-
-Обычные классы контейнер собирает сам (autowiring). Для интерфейса нужна привязка.
-
-### 4.2. Привязки в провайдере
-
-```php
-class AppServiceProvider extends ServiceProvider
-{
-    public function register(): void
-    {
-        $this->app->bind(Notifier::class, SlackNotifier::class); // новый объект каждый раз
-        $this->app->singleton(TaskStatService::class);           // один объект
-        // scoped() — один на запрос или job
-    }
-
-    public function boot(): void
-    {
-        // всё уже зарегистрировано: события, правила, настройки
-    }
-}
-```
-
-Свои провайдеры перечисляются в `bootstrap/providers.php`.
-
-### 4.3. Фасады
-
-`Cache::get('key')` выглядит как статический вызов, но на деле берёт объект из контейнера. Поэтому фасады можно подменять в тестах: `Cache::shouldReceive()`.
-
-> [!warning] Частые ошибки
-> 
-> - Использовать другие сервисы в `register()` — они могут быть ещё не зарегистрированы.
-> - Хранить состояние запроса в singleton (опасно при Octane и в очередях).
-> - Писать `new Service()` там, где нужен DI.
-
-> [!question] Вопросы **`register()` и `boot()`?**
-> 
-> Сначала у всех провайдеров вызывается `register()` (только привязки), потом `boot()`.
-> 
-> **`bind` и `singleton`?**
-> 
-> `bind` создаёт новый экземпляр при каждом получении, `singleton` — один.
-
----
-
-## Блок 5. Конфигурация и окружение
-
-> [!abstract] Кратко Секреты и отличия окружений лежат в `.env`, код читает их через `config/`.
-
-```php
-// config/services.php
-'slack' => ['token' => env('SLACK_TOKEN')],
-
-// в коде
-config('services.slack.token');
-```
-
-- `.env` не коммитят, в репозитории лежит `.env.example`.
-- `env()` вызывают **только в `config/`**: после `php artisan config:cache` вне конфигов он вернёт `null`.
-- `APP_DEBUG=false` на продакшене.
-
----
-
-## Блок 6. Миграции, сиды, фабрики
-
-> [!abstract] Кратко Миграции — версии структуры БД в коде. Фабрики создают тестовые модели, сиды наполняют базу.
-
-```php
-Schema::create('tasks', function (Blueprint $table) {
-    $table->id();
-    $table->foreignId('project_id')->constrained()->cascadeOnDelete();
-    $table->string('title');
-    $table->string('status')->default('todo')->index();
-    $table->timestamps();
-});
-```
-
-```bash
-php artisan migrate
-php artisan migrate:rollback
-php artisan migrate:fresh --seed   # удаляет ВСЕ таблицы, только локально
-```
-
-```php
-Task::factory()->count(10)->for(Project::factory())->create();
-```
-
-> [!warning] Частые ошибки
-> 
-> - Менять уже выполненную на сервере миграцию вместо создания новой.
-> - Забывать индексы на полях фильтрации.
-
----
-
-## Блок 7. Eloquent ORM
-
-> [!abstract] Кратко ORM по паттерну Active Record: модель = таблица, объект = строка.
-
-### 7.1. Модель
-
-```php
-class Task extends Model
-{
-    protected $fillable = ['title', 'status', 'project_id'];
-
-    protected function casts(): array
-    {
-        return ['status' => TaskStatus::class, 'due_at' => 'datetime'];
-    }
-}
-```
-
-`$fillable` защищает от mass assignment: пользователь не запишет лишнее поле.
-
-### 7.2. CRUD
-
-```php
-Task::create($data);
-Task::findOrFail($id);
-Task::where('status', 'done')->latest()->paginate(20);
-$task->update(['status' => 'done']);
-$task->delete();
-```
-
-### 7.3. Связи
-
-|Связь|Пример|
-|---|---|
-|`hasOne` / `hasMany`|у проекта много задач|
-|`belongsTo`|задача принадлежит проекту|
-|`belongsToMany`|проекты и участники (pivot-таблица)|
-|`hasManyThrough`|записи времени проекта через задачи|
-|`morphMany`|комментарии к разным моделям|
-
-```php
-public function tasks(): HasMany
-{
-    return $this->hasMany(Task::class);
-}
-```
-
-`$project->tasks` — коллекция. `$project->tasks()` — построитель запроса, можно добавить условия.
-
-### 7.4. N+1
-
-```php
-// плохо: 1 запрос за задачами + по запросу на каждый проект
-foreach (Task::all() as $task) { echo $task->project->title; }
-
-// хорошо: 2 запроса
-foreach (Task::with('project')->get() as $task) { echo $task->project->title; }
-```
-
-Поймать при разработке: `Model::preventLazyLoading(! app()->isProduction());`
-
-### 7.5. Другие возможности
-
-- **Scopes** — повторяющиеся условия (`Task::open()`).
-- **Accessors / mutators** — преобразование значения при чтении и записи.
-- **Soft Deletes** — запись помечается `deleted_at`, а не удаляется.
-- **`withCount`, `withSum`** — агрегаты без загрузки связей.
-- **`chunkById`, `lazy`** — обработка больших объёмов порциями.
-- **`DB::transaction()`** — всё или ничего.
-
-### 7.6. Eloquent и Query Builder
-
-Query Builder (`DB::table('tasks')`) возвращает простые объекты, без событий и связей. Он быстрее и подходит для отчётов и массовых операций.
-
-> [!warning] Частые ошибки
-> 
-> - N+1.
-> - `$guarded = []` вместе с `$request->all()`.
-> - `Task::all()` на большой таблице.
-> - Ждать событий модели при массовом `where()->update()`: они не срабатывают.
-
-> [!question] Вопросы **Что такое N+1 и как решить?**
-> 
-> Лишний запрос на каждую строку. Решение — eager loading через `with()`.
-> 
-> **`find` и `findOrFail`?**
-> 
-> Первый вернёт `null`, второй выбросит исключение, что даст 404.
-> 
-> **Что такое mass assignment?**
-> 
-> Запись массива полей разом. Защита — `$fillable` и только проверенные данные.
-
----
-
-## Блок 8. Валидация
-
-> [!abstract] Кратко Входные данные проверяют до логики. Правила удобно держать в Form Request.
+> [!abstract] Кратко Всё, что пришло извне, проверяется. В логику идут только `validated()` данные.
 
 ```php
 class StoreTaskRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can('create', Task::class);
+        return $this->user()->can('create', [Task::class, $this->route('project')]);
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->merge(['title' => trim((string) $this->title)]);
     }
 
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string', 'max:255'],
-            'project_id' => ['required', 'exists:projects,id'],
+            'title'       => ['required', 'string', 'max:255',
+                Rule::unique('tasks')->where('project_id', $this->route('project')->id)],
+            'status'      => [Rule::enum(TaskStatus::class)],
+            'assignee_id' => ['nullable', 'exists:users,id'],
+            'tags'        => ['array', 'max:5'],
+            'tags.*'      => ['string', 'distinct'],
         ];
     }
 }
+```
 
-public function store(StoreTaskRequest $request)
+- Полезные правила: `sometimes`, `required_if`, `confirmed`, `bail` (остановиться на первой ошибке поля).
+- Своё правило: `php artisan make:rule` (интерфейс `ValidationRule`).
+- `after()` — проверки, зависящие от нескольких полей.
+- Веб: редирект + `$errors` + `old()`. JSON: 422.
+
+> [!warning] Частые ошибки `unique` не защищает от гонки двух запросов. **Нужен ещё уникальный индекс в БД.**
+
+---
+
+## Блок 7. Исключения и логирование
+
+> [!abstract] Кратко Обработка ошибок настраивается в `bootstrap/app.php`, логи — в `config/logging.php`.
+
+```php
+->withExceptions(function (Exceptions $exceptions) {
+    $exceptions->render(fn (TaskLocked $e, Request $r) =>
+        $r->expectsJson() ? response()->json(['message' => $e->getMessage()], 409) : null);
+    $exceptions->dontReport(TaskLocked::class);
+})
+```
+
+- **report** — записать, **render** — показать пользователю.
+- `report($e)` — записать и продолжить. `abort(403)`, `abort_if()`.
+- Каналы: `stack`, `single`, `daily`, `stderr`, `slack` (на базе Monolog).
+- `Context::add('trace_id', $id)` добавляет данные во все логи запроса и переносит их в jobs.
+- На продакшене `APP_DEBUG=false`, ошибки собирают в Sentry, Flare и т. п.
+
+```php
+Log::error('Report failed', ['project_id' => $project->id]);
+```
+
+---
+
+# Часть III. Ядро фреймворка
+
+## Блок 8. Service Container и DI
+
+> [!abstract] Кратко Контейнер — фабрика и реестр объектов. Он строит граф зависимостей по типам. Это реализация Inversion of Control.
+
+### 8.1. Зачем DI
+
+Класс не создаёт зависимости сам, а получает их. Реализацию легко заменить и подменить в тесте.
+
+```php
+// плохо: жёсткая связь
+$notifier = new SlackNotifier(config('services.slack.token'));
+
+// хорошо
+public function __construct(private Notifier $notifier) {}
+```
+
+### 8.2. Виды внедрения
+
+- в конструктор — основной способ;
+- в метод контроллера, `handle()` job или команды;
+- вручную: `app(TaskStatService::class)` или `app()->make()`. Внутри бизнес-кода это антипаттерн (Service Locator).
+
+### 8.3. Привязки
+
+```php
+$this->app->bind(Notifier::class, SlackNotifier::class);       // каждый раз новый
+$this->app->singleton(StatService::class);                     // один на процесс
+$this->app->scoped(CurrentProject::class);                     // один на запрос / job
+$this->app->instance(Clock::class, $clock);                    // готовый объект
+
+$this->app->bind(Notifier::class, fn (Application $app) =>
+    new SlackNotifier($app['config']['services.slack.token']));
+```
+
+### 8.4. Продвинутое (Senior)
+
+```php
+// контекстная привязка: разным потребителям разные реализации
+$this->app->when(BillingService::class)
+    ->needs(Notifier::class)
+    ->give(EmailNotifier::class);
+
+// декоратор через extend
+$this->app->extend(TaskRepository::class,
+    fn ($repo, $app) => new CachedTaskRepository($repo, $app['cache.store']));
+
+// теги: получить все реализации
+$this->app->tag([CsvExporter::class, PdfExporter::class], 'exporters');
+$this->app->tagged('exporters');
+```
+
+Атрибуты внедрения значений:
+
+```php
+public function __construct(
+    #[Config('app.timezone')] string $tz,
+    #[CurrentUser] User $user,
+) {}
+```
+
+> [!question] Вопросы **Как контейнер создаёт класс без привязки?**
+> 
+> Через Reflection читает конструктор и рекурсивно создаёт зависимости. Интерфейсы и скалярные значения так создать нельзя.
+> 
+> **Чем опасен singleton?**
+> 
+> В долгоживущем процессе он сохраняет состояние между запросами: можно отдать данные одного пользователя другому.
+> 
+> **DI и Service Locator?**
+> 
+> При DI зависимости видны в сигнатуре. Service Locator достаёт их изнутри и скрывает.
+
+---
+
+## Блок 9. Service Providers
+
+> [!abstract] Кратко Центральное место сборки приложения и пакетов.
+
+```php
+class TrackerServiceProvider extends ServiceProvider
 {
-    Task::create($request->validated());
+    public function register(): void
+    {
+        $this->app->singleton(TaskStatService::class);
+    }
 
-    return to_route('tasks.index');
+    public function boot(): void
+    {
+        Model::shouldBeStrict(! $this->app->isProduction());
+        Gate::define('view-reports', fn (User $u) => $u->is_manager);
+    }
 }
 ```
 
-При ошибке веб-запрос получает редирект с ошибками, JSON-запрос — код 422.
+- `register()` — только привязки.
+- `boot()` — всё остальное: правила, гейты, макросы, маршруты пакета.
+- **Deferred provider** (`DeferrableProvider` + `provides()`) загружается, только когда сервис реально нужен.
+- Пакеты подключаются сами через auto-discovery в `composer.json`.
 
 ---
 
-## Блок 9. Blade
+## Блок 10. Фасады, контракты, хелперы, макросы
 
-> [!abstract] Кратко Шаблонизатор Laravel, компилируется в обычный PHP.
+> [!abstract] Кратко Фасад — статический синтаксис для объекта из контейнера.
 
-```blade
-<x-layout>
-    @forelse ($tasks as $task)
-        <x-task-card :task="$task" />
-    @empty
-        <p>Задач нет</p>
-    @endforelse
-
-    <form method="POST" action="{{ route('tasks.store') }}">
-        @csrf
-        <input name="title" value="{{ old('title') }}">
-        @error('title') {{ $message }} @enderror
-    </form>
-</x-layout>
+```php
+class Cache extends Facade
+{
+    protected static function getFacadeAccessor(): string { return 'cache'; }
+}
 ```
 
-- `{{ }}` экранирует вывод, `{!! !!}` — нет (опасно).
-- `@method('PUT')` — для PUT и DELETE из HTML-формы.
-- Для интерактива часто берут Livewire или Inertia (Vue, React). Ассеты собирает Vite.
+`Cache::get()` → `__callStatic` → объект `cache` из контейнера → `get()`.
+
+|Способ|Плюс|Минус|
+|---|---|---|
+|Фасад|коротко, легко мокать|зависимости не видны|
+|DI контракта|явно, слабая связанность|больше кода|
+|Хелпер (`cache()`)|коротко|то же, что фасад|
+
+**Контракты** — интерфейсы в `Illuminate\Contracts`. **Макросы** добавляют методы классам фреймворка:
+
+```php
+Collection::macro('toCsv', function () {
+    return $this->map(fn ($r) => implode(',', $r))->implode("\n");
+});
+```
+
+Нужна обычная `function`: в ней `$this` указывает на коллекцию, в стрелочной — нет.
 
 ---
 
-## Блок 10. API
+## Блок 11. Конфигурация и окружение
 
-> [!abstract] Кратко API возвращает JSON. Resource задаёт формат ответа, Sanctum проверяет пользователя.
+> [!abstract] Кратко `.env` → `config/*.php` → `config()` в коде.
+
+```php
+// config/services.php
+'slack' => ['token' => env('SLACK_TOKEN')],
+```
+
+- `env()` только в конфигах: после `config:cache` файл `.env` не загружается.
+- Не коммитить `.env`. Есть `php artisan env:encrypt`.
+- `APP_KEY` нужен для шифрования и подписи cookie. При смене ключа старые данные не расшифруются без `APP_PREVIOUS_KEYS`.
+- `app()->environment('local', 'testing')`.
+- Feature flags — пакет Pennant.
+
+---
+
+# Часть IV. Данные
+
+## Блок 12. Миграции, фабрики, сиды
+
+> [!abstract] Кратко Структура БД хранится в коде и версионируется.
+
+```php
+return new class extends Migration {
+    public function up(): void
+    {
+        Schema::create('time_logs', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('task_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained()->restrictOnDelete();
+            $table->unsignedInteger('minutes');
+            $table->date('spent_on')->index();
+            $table->timestamps();
+            $table->index(['user_id', 'spent_on']);
+        });
+    }
+
+    public function down(): void { Schema::dropIfExists('time_logs'); }
+};
+```
+
+`migrate`, `migrate:rollback`, `migrate:status`, `migrate --pretend`, `schema:dump`.
+
+```php
+class TaskFactory extends Factory
+{
+    public function definition(): array
+    {
+        return ['title' => fake()->sentence(), 'project_id' => Project::factory()];
+    }
+
+    public function done(): static
+    {
+        return $this->state(['status' => 'done']);
+    }
+}
+```
+
+### Миграции без простоя (Senior)
+
+Схема **expand → migrate → contract**:
+
+1. Добавить новую колонку (nullable).
+2. Выкатить код, который пишет в обе.
+3. Перенести старые данные порциями (job или команда).
+4. Переключить чтение.
+5. Удалить старую колонку отдельным релизом.
+
+Переименование колонки за один шаг ломает старый код во время деплоя. На больших таблицах учитывают блокировки.
+
+---
+
+## Блок 13. Query Builder и SQL
+
+> [!abstract] Кратко Построитель запросов с биндингом параметров.
+
+```php
+DB::table('time_logs')
+    ->join('tasks', 'tasks.id', '=', 'time_logs.task_id')
+    ->select('tasks.project_id', DB::raw('SUM(minutes) as total'))
+    ->when($from, fn ($q) => $q->where('spent_on', '>=', $from))
+    ->groupBy('tasks.project_id')
+    ->having('total', '>', 60)
+    ->get();
+```
+
+(`having` по алиасу работает в MySQL; в PostgreSQL пишут `havingRaw('SUM(minutes) > ?', [60])`.)
+
+- `insert`, `upsert`, `updateOrInsert`, `increment`.
+- Группировка OR: `where(fn ($q) => $q->where(...)->orWhere(...))`.
+- `toSql()`, `dd()`, `explain()` — отладка.
+
+### Индексы (Senior)
+
+- Индекс ускоряет чтение, замедляет запись.
+- Составной `(user_id, spent_on)` работает для `user_id` и для `user_id + spent_on`, но не для одного `spent_on` (правило левого префикса).
+- Не помогает при `LIKE '%text'` и функции над колонкой.
+- Проверять через `EXPLAIN`.
+
+---
+
+## Блок 14. Eloquent: основы
+
+> [!abstract] Кратко Active Record: модель знает и свои данные, и как их сохранить.
+
+```php
+class Task extends Model
+{
+    use HasFactory, SoftDeletes;
+
+    protected $fillable = ['title', 'status', 'project_id', 'assignee_id'];
+
+    protected function casts(): array
+    {
+        return [
+            'status' => TaskStatus::class,
+            'due_at' => 'immutable_datetime',
+            'meta'   => 'array',
+        ];
+    }
+}
+```
+
+Соглашения: таблица `tasks`, ключ `id`, `created_at` и `updated_at`.
+
+```php
+Task::create($data);
+Task::firstOrCreate(['title' => $t], ['status' => 'todo']);
+Task::updateOrCreate($search, $values);
+Task::upsert($rows, ['external_id'], ['title', 'status']); // один запрос, без событий
+
+$task->fill($data)->save();
+$task->isDirty('status');   // изменено, не сохранено
+$task->wasChanged('status'); // изменено последним save
+$task->refresh();           // перечитать этот объект
+$task->fresh();             // новый объект из БД
+```
+
+### Accessors и mutators
+
+```php
+protected function title(): Attribute
+{
+    return Attribute::make(
+        get: fn (string $value) => ucfirst($value),
+        set: fn (string $value) => trim($value),
+    );
+}
+```
+
+### Scopes
+
+```php
+#[Scope]
+protected function open(Builder $query): void
+{
+    $query->where('status', '!=', 'done');
+}
+
+Task::open()->get();
+```
+
+Старый стиль — метод `scopeOpen()`. **Global scope** применяется ко всем запросам (например, мультиарендность), отключается `withoutGlobalScope()`.
+
+---
+
+## Блок 15. Связи
+
+|Связь|Где внешний ключ|
+|---|---|
+|`hasOne`, `hasMany`|в дочерней таблице|
+|`belongsTo`|в своей таблице|
+|`belongsToMany`|в pivot-таблице|
+|`hasOneThrough`, `hasManyThrough`|через промежуточную модель|
+|`morphOne`, `morphMany`, `morphTo`|`*_type` + `*_id`|
+|`morphToMany`, `morphedByMany`|полиморфный pivot|
+
+```php
+public function members(): BelongsToMany
+{
+    return $this->belongsToMany(User::class)
+        ->withPivot('role')
+        ->withTimestamps();
+}
+
+public function timeLogs(): HasManyThrough
+{
+    return $this->hasManyThrough(TimeLog::class, Task::class);
+}
+
+public function commentable(): MorphTo { return $this->morphTo(); }
+```
+
+```php
+$project->members()->attach($userId, ['role' => 'dev']);
+$project->members()->detach($userId);
+$project->members()->sync([1, 2, 3]);           // оставить только эти
+$project->members()->syncWithoutDetaching([4]);
+$project->tasks()->create(['title' => 'API']);
+$task->project()->associate($project)->save();
+```
+
+### Загрузка связей
+
+```php
+Project::with(['tasks.assignee', 'members:id,name'])->get();  // eager
+$project->load('tasks');                                       // lazy eager
+$project->loadMissing('tasks');
+Project::withCount('tasks')->withSum('timeLogs', 'minutes')->get();
+Project::whereHas('tasks', fn ($q) => $q->open())->get();
+Project::with(['tasks' => fn ($q) => $q->latest()->limit(3)])->get();
+```
+
+`morphMap` (`Relation::enforceMorphMap`) хранит в БД короткие имена вместо имён классов.
+
+---
+
+## Блок 16. Eloquent: продвинутое
+
+### 16.1. N+1
+
+`$x->relation` внутри цикла без eager loading. Защита:
+
+```php
+Model::shouldBeStrict(); // lazy loading, лишние и отсутствующие атрибуты — ошибка
+```
+
+### 16.2. Большие объёмы
+
+|Метод|Как работает|Когда|
+|---|---|---|
+|`chunk`|порции через offset|только чтение|
+|`chunkById`|порции по id|**изменение** записей|
+|`lazy`, `lazyById`|порции, отдаёт по одной|удобный перебор|
+|`cursor`|один запрос, гидрирует по одной модели|мало памяти, но без eager loading|
+
+`chunk` при изменении колонки из `where` пропускает строки: offset сдвигается. `cursor` на MySQL всё равно буферизует результат в драйвере.
+
+### 16.3. События модели
+
+`retrieved, creating, created, updating, updated, saving, saved, deleting, deleted, restoring`.
+
+Не срабатывают при массовых `update()`, `delete()`, `upsert()`, `insert()`. `saveQuietly()` отключает события.
+
+### 16.4. Прочее
+
+- UUID / ULID: трейты `HasUuids`, `HasUlids`.
+- `Prunable` — плановое удаление старых записей (`model:prune`).
+- Пагинация: `paginate` (с подсчётом total), `simplePaginate`, `cursorPaginate` (быстро на больших таблицах, без номера страницы).
+
+> [!question] Вопросы **Active Record и Data Mapper?** (Senior)
+> 
+> Eloquent (AR): объект сам сохраняет себя, быстро и удобно, но домен связан с БД. Doctrine (DM): сущности не знают о БД, сохранением занят отдельный слой.
+> 
+> **`has`, `whereHas`, `with`?**
+> 
+> Первые два фильтруют родителей по связи, `with` только загружает связь.
+> 
+> **`$user->posts` и `$user->posts()`?**
+> 
+> Первое — загруженная коллекция (кэшируется в объекте), второе — построитель запроса.
+
+---
+
+## Блок 17. Транзакции, блокировки, конкурентность (Senior)
+
+> [!abstract] Кратко Два запроса могут менять одни данные одновременно. Нужны транзакции, блокировки и ограничения БД.
+
+```php
+DB::transaction(function () use ($accountId, $minutes) {
+    $budget = Budget::whereKey($accountId)->lockForUpdate()->firstOrFail();
+
+    throw_if($budget->left < $minutes, NotEnoughBudget::class);
+
+    $budget->decrement('left', $minutes);
+}, attempts: 3);   // повтор при deadlock
+```
+
+|Подход|Суть|
+|---|---|
+|Пессимистичная блокировка|`lockForUpdate()`, `sharedLock()` внутри транзакции|
+|Оптимистичная|колонка `version`, `update ... where version = ?`|
+|Атомарный запрос|`where('left', '>=', $n)->decrement(...)`|
+|Распределённая|`Cache::lock('report:1', 60)->block(5, ...)`|
+|Ограничение БД|unique index — последняя защита|
+
+- Внутри транзакции не делают HTTP-запросы: блокировки держатся долго.
+- Jobs и события отправляют после коммита: `afterCommit()`, `ShouldDispatchAfterCommit`.
+- Уровни изоляции: Read Uncommitted, Read Committed (по умолчанию в PostgreSQL), Repeatable Read (в MySQL InnoDB), Serializable.
+- **Deadlock** — две транзакции ждут друг друга. Блокировать строки в одном порядке.
+
+---
+
+## Блок 18. Коллекции
+
+```php
+collect($logs)
+    ->filter(fn ($l) => $l->minutes > 0)
+    ->groupBy('user_id')
+    ->map(fn ($g) => $g->sum('minutes'))
+    ->sortDesc()
+    ->take(5);
+```
+
+Часто используют: `map, filter, reduce, pluck, keyBy, groupBy, partition, chunk, flatMap, contains, firstWhere, sortBy, unique`.
+
+- Большинство методов возвращают новую коллекцию; `transform`, `push`, `put` меняют текущую.
+- `LazyCollection` использует генераторы и экономит память.
+- **Где считать:** `Task::sum('minutes')` (в БД) лучше, чем `Task::all()->sum('minutes')` (всё в памяти).
+
+---
+
+# Часть V. Интерфейсы
+
+## Блок 19. Blade и фронтенд
+
+```blade
+{{-- resources/views/components/alert.blade.php --}}
+@props(['type' => 'info'])
+<div {{ $attributes->class(['alert', "alert-$type"]) }}>{{ $slot }}</div>
+
+{{-- использование --}}
+<x-alert type="error" class="mb-4">Ошибка</x-alert>
+```
+
+- Layouts: компоненты со слотами или `@extends` / `@section` / `@yield`.
+- Директивы: `@if, @foreach, @forelse, @auth, @guest, @can, @csrf, @method, @include, @stack, @push`.
+- Свои директивы: `Blade::directive()`, `Blade::if()`.
+- View Composer — общие данные для шаблонов.
+- **Vite** собирает CSS и JS: `@vite([...])`.
+
+|Подход|Суть|
+|---|---|
+|Blade|серверный рендер|
+|Livewire|интерактив на PHP, обновления по AJAX|
+|Inertia|Vue/React без отдельного API|
+|SPA + API|отдельный фронтенд|
+
+**Локализация:** `__('tasks.saved')`, файлы в `lang/`, `trans_choice()` для множественного числа.
+
+---
+
+## Блок 20. API
+
+### 20.1. REST
+
+- Ресурсы — существительные: `/projects/1/tasks`.
+- Коды: 200, 201, 204, 400, 401, 403, 404, 409, 422, 429, 500.
+- Версионирование: `/api/v1`.
+- Пагинация, фильтры, сортировка с белым списком полей.
+
+### 20.2. Resources
 
 ```php
 class TaskResource extends JsonResource
@@ -425,224 +849,612 @@ class TaskResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            'id' => $this->id,
-            'title' => $this->title,
-            'project' => new ProjectResource($this->whenLoaded('project')),
+            'id'       => $this->id,
+            'status'   => $this->status->value,
+            'assignee' => new UserResource($this->whenLoaded('assignee')),
+            'spent'    => $this->whenAggregated('timeLogs', 'minutes', 'sum'),
+            'secret'   => $this->when($request->user()->is_admin, $this->secret),
         ];
     }
 }
-
-return TaskResource::collection(Task::with('project')->paginate());
 ```
 
-|Инструмент|Когда|
-|---|---|
-|**Sanctum**|свой SPA (cookie) или мобильное приложение (токены)|
-|**Passport**|полноценный OAuth2 для сторонних клиентов|
+`whenLoaded` не даёт Resource вызвать N+1. В Laravel 13 есть также встроенные JSON:API resources.
 
-Коды: 200 OK, 201 создано, 204 без тела, 401 не вошёл, 403 нет прав, 404 не найдено, 422 ошибка валидации, 429 слишком много запросов.
+### 20.3. Надёжный API (Senior)
 
-> [!question] Вопросы **Зачем Resource, если модель сама превращается в JSON?**
-> 
-> Чтобы не отдать лишние поля и не привязывать API к структуре БД.
+- **Идемпотентность:** клиент шлёт `Idempotency-Key`, сервер хранит результат и не выполняет операцию дважды.
+- **Rate limiting** по пользователю и тарифу.
+- **Обратная совместимость:** добавлять поля можно, удалять и менять тип — только в новой версии.
+- **Документация:** OpenAPI (Scramble, L5-Swagger).
+- **CORS:** настраивается в `config/cors.php`; это защита браузера, а не API.
+- **Webhooks:** проверять подпись, отвечать быстро, обрабатывать в очереди, отсеивать дубли.
 
 ---
 
-## Блок 11. Аутентификация и авторизация
+## Блок 21. Аутентификация
 
-> [!abstract] Кратко Аутентификация — кто ты. Авторизация — что тебе можно.
+> [!abstract] Кратко Guard — как узнать пользователя. Provider — где его найти.
 
-- **Guard** — как определить пользователя в запросе (сессия, токен).
-- **Provider** — откуда его взять (обычно модель `User`).
-- Готовые входы и регистрацию дают starter kits.
-- Пароли хранят только как хэш: `Hash::make()`.
+```php
+if (Auth::attempt($request->only('email', 'password'), $remember)) {
+    $request->session()->regenerate();   // защита от session fixation
+    return redirect()->intended('/dashboard');
+}
 
-**Gate** — проверка без модели, **Policy** — набор проверок для модели.
+Auth::logout();
+$request->session()->invalidate();
+$request->session()->regenerateToken();
+```
+
+|Инструмент|Для чего|
+|---|---|
+|Starter kits|готовые вход, регистрация, сброс пароля|
+|Fortify|backend аутентификации без интерфейса, 2FA|
+|Sanctum|SPA (cookie) и простые API-токены|
+|Passport|OAuth2 сервер|
+|Socialite|вход через Google, GitHub и т. п.|
+
+```php
+$token = $user->createToken('mobile', ['tasks:read'])->plainTextToken;
+$request->user()->tokenCan('tasks:read');
+```
+
+- Пароли: bcrypt или argon2id, только хэш.
+- Подтверждение email: интерфейс `MustVerifyEmail` + middleware `verified`.
+
+> [!question] Вопросы **Сессии или токены?** (Senior)
+> 
+> Для своего SPA на том же домене — cookie-сессия (HttpOnly, защита CSRF). Для мобильных и сторонних клиентов — токены. JWT трудно отозвать, поэтому делают короткий срок жизни и refresh token.
+> 
+> **OAuth2 и аутентификация?**
+> 
+> OAuth2 — про делегирование доступа. Для входа поверх него используют OpenID Connect.
+
+---
+
+## Блок 22. Авторизация
 
 ```php
 class TaskPolicy
 {
-    public function update(User $user, Task $task): bool
+    public function before(User $user): ?bool
     {
-        return $user->id === $task->assignee_id;
+        return $user->is_admin ? true : null;   // null = проверять дальше
+    }
+
+    public function update(User $user, Task $task): Response
+    {
+        return $user->id === $task->assignee_id
+            ? Response::allow()
+            : Response::deny('Это не ваша задача');
     }
 }
-
-Gate::authorize('update', $task); // 403, если нельзя
 ```
 
-```blade
-@can('update', $task) <a href="#">Изменить</a> @endcan
+Где проверять:
+
+```php
+Gate::authorize('update', $task);            // в коде
+Route::put(...)->can('update', 'task');      // в маршруте
+$user->can('create', Task::class);           // без экземпляра
 ```
 
-> [!warning] Частые ошибки Скрыть кнопку в шаблоне и не проверить права на сервере.
+- Policy находится по соглашению об именах.
+- **RBAC** — права через роли (часто пакет `spatie/laravel-permission`). **ABAC** — по атрибутам пользователя и объекта (Policy).
+- **Senior:** авторизовать и списки: фильтровать запрос (`where`), а не проверять каждую запись после выборки.
 
 ---
 
-## Блок 12. Очереди и расписание
+# Часть VI. Асинхронность
 
-> [!abstract] Кратко Долгую работу (письма, отчёты, внешние API) переносят из запроса в Job.
+## Блок 23. Очереди
 
-### 12.1. Job
+> [!abstract] Кратко Медленная и ненадёжная работа уходит из запроса в воркер.
+
+### 23.1. Job
 
 ```php
-class BuildProjectReport implements ShouldQueue
+class SyncTaskToJira implements ShouldQueue, ShouldBeUnique
 {
     use Queueable;
 
-    public int $tries = 3;
+    public int $tries = 5;
+    public int $timeout = 30;
 
-    public function __construct(public Project $project) {}
+    public function __construct(public Task $task) {}
 
-    public function handle(TaskStatService $stats): void
+    public function uniqueId(): string { return (string) $this->task->id; }
+
+    public function backoff(): array { return [10, 60, 300]; }
+
+    public function middleware(): array
     {
-        // тяжёлая работа
+        return [new WithoutOverlapping($this->task->id), new RateLimited('jira')];
     }
-}
 
-BuildProjectReport::dispatch($project)->onQueue('reports');
+    public function handle(JiraClient $jira): void { $jira->sync($this->task); }
+
+    public function failed(?Throwable $e): void { /* уведомить */ }
+}
 ```
 
-- Драйверы: `database`, `redis`, `sqs`, `sync` (выполнить сразу).
-- Выполняет воркер: `php artisan queue:work`. После деплоя — `queue:restart`.
-- Упавшие задачи: `queue:failed`, `queue:retry`. Для мониторинга Redis — Horizon.
+В очередь сериализуется только id модели; при выполнении запись читается заново.
 
-### 12.2. Scheduler
+### 23.2. Отправка
 
 ```php
-// routes/console.php
-Schedule::command('reports:daily')->dailyAt('08:00')->withoutOverlapping();
+SyncTaskToJira::dispatch($task)->onConnection('redis')->onQueue('high')
+    ->delay(now()->addMinute())->afterCommit();
+
+Bus::chain([new BuildReport($p), new SendReport($p)])->dispatch();
+
+Bus::batch($jobs)->then(fn (Batch $b) => ...)->catch(...)->dispatch();
 ```
 
-В cron одна строка: `* * * * * php artisan schedule:run`.
+Для batch нужна таблица `job_batches` и трейт `Batchable`.
 
-> [!question] Вопросы **Что делать, если job может выполниться дважды?**
+### 23.3. Воркеры
+
+```bash
+php artisan queue:work redis --queue=high,default --tries=3 --max-time=3600
+php artisan queue:restart    # после деплоя
+php artisan queue:failed
+php artisan queue:retry all
+```
+
+- Воркеры держат под Supervisor или systemd.
+- **Horizon** — панель и балансировка для Redis.
+
+### 23.4. Надёжность (Senior)
+
+- Гарантия доставки — **at-least-once**: job может выполниться повторно.
+- Поэтому нужна **идемпотентность**: проверка статуса, unique index, ключ идемпотентности во внешнем API.
+- `retry_after` соединения должен быть **больше** `timeout` job, иначе job запустится второй раз параллельно.
+- **Outbox pattern:** событие пишется в таблицу в той же транзакции, что и данные, отдельный процесс отправляет его. Так не теряются сообщения между БД и брокером.
+- Мониторить: длину очереди, время ожидания, долю ошибок.
+- Разные очереди под разные приоритеты.
+
+> [!question] Вопросы **Воркер использует старый код после деплоя. Почему?**
 > 
-> Сделать её идемпотентной: повторный запуск не должен портить данные.
+> Приложение уже в памяти. Нужен `queue:restart`.
 > 
-> **Job зависит от записи, созданной в транзакции. Что учесть?**
+> **Что будет, если модель удалили до выполнения job?**
 > 
-> Отправлять после коммита: `->afterCommit()`.
+> `ModelNotFoundException`. С `$deleteWhenMissingModels = true` job просто удалится.
+> 
+> **`sync`, `database`, `redis`?**
+> 
+> `sync` — сразу, для локальной отладки. `database` — просто, без отдельного сервиса. `redis` — быстрее и лучше под нагрузкой.
 
 ---
 
-## Блок 13. События, слушатели, наблюдатели
-
-> [!abstract] Кратко Событие сообщает «что-то произошло», слушатели реагируют, отправитель о них не знает.
+## Блок 24. События и слушатели
 
 ```php
-TaskCompleted::dispatch($task);
-
-class NotifyManager implements ShouldQueue
+final class TaskCompleted implements ShouldDispatchAfterCommit
 {
-    public function handle(TaskCompleted $event): void
+    use Dispatchable, SerializesModels;
+
+    public function __construct(public Task $task) {}
+}
+
+class RecalculateStats implements ShouldQueue
+{
+    public function handle(TaskCompleted $event): void {}
+}
+
+TaskCompleted::dispatch($task);
+```
+
+- Паттерн **Observer**.
+- Слушатели обнаруживаются автоматически; `event:cache` на продакшене.
+- **Observer модели** — реакция на жизненный цикл модели.
+- **Broadcasting** — события в браузер по WebSocket (Reverb, Pusher) + Laravel Echo. Приватные каналы авторизуют в `routes/channels.php`.
+
+|Выбрать|Когда|
+|---|---|
+|прямой вызов|действие обязательная часть операции|
+|событие|побочные реакции, их может быть несколько|
+|job|одна конкретная фоновая задача|
+|observer|всегда при изменении модели|
+
+> [!warning] Частые ошибки Прятать критичную бизнес-логику в observers: поток трудно проследить, а при массовых запросах она не выполнится.
+
+---
+
+## Блок 25. Уведомления и почта
+
+```php
+class TaskAssigned extends Notification implements ShouldQueue
+{
+    use Queueable;
+
+    public function __construct(private Task $task) {}
+
+    public function via(object $notifiable): array { return ['mail', 'database']; }
+
+    public function toMail(object $notifiable): MailMessage
     {
-        // уведомление
+        return (new MailMessage)->line($this->task->title)->action('Открыть', url('/tasks/'.$this->task->id));
+    }
+
+    public function toArray(object $notifiable): array { return ['task_id' => $this->task->id]; }
+}
+
+$user->notify(new TaskAssigned($task));
+Mail::to($user)->queue(new ReportMail($project));
+```
+
+**Notification** — одно сообщение в разные каналы. **Mailable** — конкретное письмо.
+
+---
+
+## Блок 26. Планировщик и команды
+
+```php
+class CloseStaleTasks extends Command
+{
+    protected $signature = 'tasks:close-stale {--days=30} {--dry-run}';
+    protected $description = 'Закрыть старые задачи';
+
+    public function handle(): int
+    {
+        Task::open()
+            ->where('updated_at', '<', now()->subDays((int) $this->option('days')))
+            ->chunkById(500, function ($tasks) {
+                if (! $this->option('dry-run')) {
+                    $tasks->each->update(['status' => 'done']);
+                }
+            });
+
+        return self::SUCCESS;
     }
 }
 ```
 
-Слушатели из `app/Listeners` находятся автоматически.
-
-**Observer** — класс на события одной модели (`created`, `updating`, `deleted`):
-
 ```php
-#[ObservedBy(TaskObserver::class)]
-class Task extends Model {}
+Schedule::command('tasks:close-stale')
+    ->daily()
+    ->withoutOverlapping()
+    ->onOneServer();     // при нескольких серверах, нужен общий кэш
 ```
 
-Также есть **Notifications** (mail, database, Slack) и **Mailables** (письма).
+Cron: `* * * * * cd /app && php artisan schedule:run`. Локально: `schedule:work`.
 
 ---
 
-## Блок 14. Кэш и производительность
+# Часть VII. Инфраструктура
+
+## Блок 27. Кэширование
 
 ```php
-$stats = Cache::remember("project:{$project->id}:stats", 600,
-    fn () => $this->stats->forProject($project));
-
-Cache::forget("project:{$project->id}:stats"); // при изменении данных
+Cache::remember($key, now()->addMinutes(10), fn () => $expensive());
+Cache::flexible($key, [60, 300], fn () => $expensive()); // отдать устаревшее и обновить в фоне
+Cache::add($key, $value, 60);      // только если нет
+Cache::increment('views:1');
+Cache::tags(['project:1'])->flush(); // теги: redis, memcached
+Cache::memo()->get($key);           // повторные чтения в рамках запроса из памяти
 ```
 
-Что проверять по порядку:
+Драйверы: `redis`, `memcached`, `database`, `file`, `array` (тесты).
 
-1. N+1 и лишние колонки в запросах.
-2. Индексы в БД.
-3. Пагинация и обработка порциями.
-4. Тяжёлое — в очередь.
-5. Кэш данных, а на деплое `php artisan optimize` (config, routes, views, events).
-6. Инструменты: Telescope (разработка), Pulse (мониторинг), Octane (приложение остаётся в памяти).
+### Стратегии (Senior)
+
+- **Cache-aside** — читаем из кэша, при промахе из БД и кладём.
+- **Инвалидация** — по TTL, по событию изменения, версией в ключе.
+- **Cache stampede** — ключ истёк, и все пошли в БД. Решения: `Cache::lock`, `flexible`, разброс TTL.
+- В ключе учитывать пользователя, арендатора, локаль, иначе чужие данные.
 
 ---
 
-## Блок 15. Безопасность
+## Блок 28. Файлы и HTTP-клиент
 
-|Угроза|Защита|Где ошибаются|
+### 28.1. Storage
+
+```php
+$path = $request->file('doc')->store('docs', 's3');
+Storage::disk('s3')->temporaryUrl($path, now()->addMinutes(5));
+Storage::put('report.csv', $content);
+```
+
+Диски: `local`, `public` (нужен `storage:link`), `s3`. Единый API поверх Flysystem.
+
+### 28.2. HTTP-клиент
+
+```php
+$response = Http::withToken($token)
+    ->connectTimeout(3)
+    ->timeout(10)
+    ->retry(3, 200)
+    ->post('https://jira.example/api/issue', $payload)
+    ->throw();
+```
+
+- Всегда задавать таймауты.
+- Повторять только идемпотентные операции.
+- **Circuit breaker** (Senior): после серии ошибок временно не обращаться к сервису.
+- Параллельно: `Http::pool()`.
+
+---
+
+## Блок 29. Безопасность
+
+|Угроза|Защита Laravel|Ошибка разработчика|
 |---|---|---|
-|SQL-инъекция|Eloquent и биндинги|подстановка переменной в `whereRaw`|
-|XSS|`{{ }}`|`{!! !!}` с данными пользователя|
-|CSRF|`@csrf`, встроенная проверка|отключают для всех маршрутов|
-|Mass assignment|`$fillable`, `validated()`|`$request->all()`|
-|Чужие данные (IDOR)|Policies|проверяют только `auth`|
-|Подбор пароля|`throttle`|нет лимита на логине|
-|Загрузка файлов|проверка типа и размера|доверяют имени файла|
+|SQL-инъекция|биндинги|переменная внутри `whereRaw`, имя колонки для `orderBy` из запроса|
+|XSS|`{{ }}`|`{!! !!}`, `javascript:` в ссылке|
+|CSRF|middleware + `@csrf`|исключения без нужды|
+|Mass assignment|`$fillable`|`forceFill($request->all())`|
+|IDOR|Policies, scoped bindings|проверка только `auth`|
+|Brute force|`throttle`|нет лимита|
+|Session fixation|`regenerate()`|не вызывают|
+|SSRF|нет автоматической|запрос по URL от пользователя|
+|Загрузка файлов|`File::types()->max()`|сохранение под именем клиента в `public`|
+|Утечки|`$hidden`, Resources|`APP_DEBUG=true`|
+
+```php
+Task::whereRaw('title LIKE ?', ["%{$q}%"]);          // безопасно
+$sort = in_array($r->sort, ['title', 'due_at']) ? $r->sort : 'id';
+```
+
+- Шифрование: `Crypt`, cast `encrypted`. Хэш — необратим, шифрование — обратимо.
+- `composer audit` для уязвимых пакетов.
+- HTTPS, secure и HttpOnly cookies, `SameSite`, настройка trusted proxies.
 
 ---
 
-## Блок 16. Тестирование
+## Блок 30. Производительность и масштабирование (Senior)
 
-> [!abstract] Кратко Используют Pest или PHPUnit. **Unit** — отдельный класс, **Feature** — запрос через всё приложение.
+### 30.1. Сначала измерить
+
+Telescope, Pulse, Debugbar, slow query log, Blackfire, APM.
+
+```php
+DB::listen(fn ($q) => $q->time > 500 && Log::warning($q->sql));
+```
+
+### 30.2. Порядок оптимизации
+
+1. N+1, лишние колонки и строки.
+2. Индексы, `EXPLAIN`.
+3. Пагинация, порции.
+4. Очереди.
+5. Кэш.
+6. Настройки: OPcache, `php artisan optimize`, `composer install --optimize-autoloader --no-dev`.
+7. Octane (FrankenPHP, Swoole, RoadRunner).
+
+### 30.3. Масштабирование
+
+- **Вертикальное** — мощнее сервер. **Горизонтальное** — больше серверов.
+- Для горизонтального приложение должно быть stateless: сессии и кэш в Redis, файлы в S3.
+- **Read/write соединения:** чтение с реплик, `'sticky' => true` читает свою запись с основной в том же запросе. Учитывать лаг репликации.
+- Партиционирование и шардирование — когда остальное исчерпано.
+
+---
+
+## Блок 31. Деплой и эксплуатация
+
+```bash
+composer install --no-dev --optimize-autoloader
+npm ci && npm run build
+php artisan migrate --force
+php artisan optimize
+php artisan queue:restart
+php artisan octane:reload   # если Octane
+```
+
+- Zero-downtime: новый релиз в отдельной папке, переключение symlink (Deployer, Envoyer) или rolling update контейнеров.
+- `php artisan down --secret=...` — режим обслуживания.
+- Права на запись: `storage/`, `bootstrap/cache/`.
+- Health check: маршрут `/up`.
+- Платформы: Laravel Cloud, Forge, Vapor (serverless).
+- CI: тесты, статический анализ (Larastan), стиль (Pint).
+
+---
+
+# Часть VIII. Качество и архитектура
+
+## Блок 32. Тестирование
+
+|Тип|Что проверяет|
+|---|---|
+|Unit|класс без фреймворка и БД|
+|Feature|запрос через приложение|
+|Browser|реальный браузер (Dusk, Pest browser)|
 
 ```php
 uses(RefreshDatabase::class);
 
-it('не даёт менять чужую задачу', function () {
-    $task = Task::factory()->create();
+it('создаёт задачу', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $project = Project::factory()->hasAttached($user, ['role' => 'dev'], 'members')->create();
 
-    $this->actingAs(User::factory()->create())
-        ->patch(route('tasks.update', $task), ['status' => 'done'])
-        ->assertForbidden();
+    $this->actingAs($user)
+        ->postJson("/api/projects/{$project->id}/tasks", ['title' => 'API'])
+        ->assertCreated()
+        ->assertJsonPath('data.title', 'API');
+
+    $this->assertDatabaseHas('tasks', ['title' => 'API']);
+    Queue::assertPushed(SyncTaskToJira::class);
 });
+
+it('отклоняет пустой заголовок', function (string $title) {
+    $this->actingAs(User::factory()->create())
+        ->postJson('/api/tasks', ['title' => $title])
+        ->assertJsonValidationErrors('title');
+})->with(['', '   ']);
 ```
 
-- Запуск: `php artisan test`.
-- Подмены: `Queue::fake()`, `Mail::fake()`, `Event::fake()`, `Http::fake()`.
-- Проверка БД: `assertDatabaseHas()`.
+- Fakes: `Queue, Bus, Event, Mail, Notification, Storage, Http`.
+- `$this->mock(JiraClient::class)` — подмена в контейнере.
+- `Http::preventStrayRequests()`, `$this->travel(2)->days()`.
+- SQLite в тестах быстрее, но ведёт себя не так, как MySQL или PostgreSQL.
+- **Senior:** пирамида тестов, тестировать поведение, а не реализацию; архитектурные тесты Pest (`arch()`).
 
 ---
 
-## Приложение. Laravel и Drupal
+## Блок 33. Архитектура и паттерны (Senior)
 
-|В Drupal|В Laravel|Отличие|
-|---|---|---|
-|Entity API|Eloquent|в Laravel обычно одна модель на таблицу|
-|Entity Query|Query Builder, scopes||
-|Field API|миграции|поля задаются кодом, не в админке|
-|`services.yml`|Service Providers|autowiring без YAML|
-|`hook_update_N()`|миграции||
-|Events и hooks|Events, Observers||
-|Access API, permissions|Gates, Policies||
-|Queue, `hook_cron`|Jobs, Scheduler||
-|Form API|Form Request + Blade|форму верстают сами|
-|Twig|Blade||
-|Config Management|`config/` + `.env`|настройки не выгружаются из БД|
-|Drush|Artisan||
+### 33.1. Где держать логику
+
+|Слой|Ответственность|
+|---|---|
+|Controller|HTTP|
+|Form Request|проверка ввода|
+|Action / Service|сценарий|
+|Model|данные, связи, простые правила|
+|Job / Listener|фон и реакции|
+
+```php
+final class CompleteTask
+{
+    public function handle(Task $task): void
+    {
+        throw_if($task->isDone(), TaskAlreadyDone::class);
+
+        DB::transaction(function () use ($task) {
+            $task->update(['status' => TaskStatus::Done]);
+            TaskCompleted::dispatch($task);
+        });
+    }
+}
+```
+
+### 33.2. SOLID
+
+- **S** — у класса одна причина для изменения.
+- **O** — расширять без правки (новая реализация интерфейса).
+- **L** — наследник заменяет родителя без сюрпризов.
+- **I** — маленькие интерфейсы.
+- **D** — зависеть от абстракций.
+
+### 33.3. Паттерны в Laravel
+
+|Паттерн|Где|
+|---|---|
+|Front Controller|`index.php`|
+|Pipeline|middleware|
+|Factory / Manager|`CacheManager`, фабрики|
+|Strategy / Driver|драйверы кэша, очередей|
+|Facade (не классический GoF)|фасады|
+|Observer|события|
+|Builder|Query Builder|
+|Active Record|Eloquent|
+|Decorator|`extend()` в контейнере|
+
+### 33.4. Спорные подходы
+
+- **Repository поверх Eloquent:** полезен при смене источника данных или сложных запросах; часто это лишний слой.
+- **DTO:** типизированные данные между слоями.
+- **Модульный монолит:** модули по доменам с явными границами.
+- **DDD, CQRS:** для сложного домена; в CRUD избыточны.
+- **Микросервисы:** нужны для независимых команд и масштабирования, цена — сеть, согласованность, мониторинг.
 
 ---
 
-## Шпаргалка
+## Блок 34. Пакеты и экосистема
+
+|Пакет|Назначение|
+|---|---|
+|Sanctum / Passport|API-аутентификация|
+|Horizon|очереди Redis|
+|Telescope / Pulse|отладка / мониторинг|
+|Scout|полнотекстовый поиск|
+|Cashier|подписки Stripe, Paddle|
+|Octane|долгоживущий сервер|
+|Reverb|WebSocket|
+|Pennant|feature flags|
+|Pint|форматирование|
+|Filament, Nova|админ-панели|
+|Laravel AI SDK|работа с LLM, агенты, embeddings|
+
+Свой пакет: ServiceProvider, `mergeConfigFrom`, `publishes`, `loadRoutesFrom`, `loadMigrationsFrom`, auto-discovery.
+
+### Обновление версий (Senior)
+
+Читать upgrade guide, иметь тесты, обновлять по одной мажорной версии, проверить совместимость пакетов, можно использовать Laravel Shift или Rector.
+
+---
+
+## Блок 35. System design и практические задачи (Senior)
+
+**1. Отчёт по 10 млн записей времени.** Job, не HTTP-запрос. Агрегация в БД, чтение порциями, потоковая запись CSV, файл в S3, уведомление со временной ссылкой. Для частых отчётов — таблица агрегатов.
+
+**2. Страница стала медленной.** Измерить → найти запросы → N+1 и индексы → кэш → проверить внешние вызовы. Изменение подтвердить цифрами.
+
+**3. Двойное списание.** Idempotency key, unique index, транзакция с `lockForUpdate`, внешний вызов вне транзакции, статусы `pending → paid`.
+
+**4. Приём 1000 webhooks в секунду.** Проверить подпись, сохранить с уникальным id события, ответить 202, обработать в очереди, масштабировать воркеры, следить за длиной очереди.
+
+**5. Мультиарендность.** Общая БД с `tenant_id` (global scope, дешевле) или отдельная БД на клиента (изоляция, сложнее миграции). Учесть кэш, очереди, файлы.
+
+**6. Legacy-проект на старой версии.** Сначала тесты на критичные сценарии, затем поэтапное обновление и вынос логики из толстых контроллеров.
+
+---
+
+## Блиц: частые вопросы
+
+**Что такое Laravel?** PHP-фреймворк с MVC, контейнером зависимостей, ORM, очередями и большой экосистемой.
+
+**Что такое CSRF-токен?** Значение из сессии, которое подтверждает, что форму отправил ваш сайт.
+
+**`insert` и `create`?** `insert` — прямой запрос без событий и timestamps. `create` — через модель.
+
+**`delete` и `forceDelete`?** При SoftDeletes первый помечает, второй удаляет.
+
+**Query scope?** Переиспользуемое условие запроса.
+
+**Job и Command?** Command запускают из консоли или по расписанию, job выполняет воркер из очереди.
+
+**Зачем `php artisan optimize`?** Кэширует конфиги, маршруты, события и шаблоны.
+
+**Что такое service container?** Объект, который создаёт классы и разрешает их зависимости.
+
+---
+
+## Вопросы об опыте (готовить свои примеры)
+
+- Самая сложная задача и ваше решение.
+- Баг на продакшене: как нашли и что изменили после.
+- Оптимизация с цифрами «было / стало».
+- Как проводите code review.
+- Техническое решение, о котором жалеете.
+- Как объясняете техдолг бизнесу.
+
+Формат ответа: ситуация → задача → действия → результат.
+
+---
+
+## Laravel и Drupal
+
+|Drupal|Laravel|
+|---|---|
+|Entity API|Eloquent|
+|`services.yml`|Service Providers, autowiring|
+|`hook_update_N()`|миграции|
+|Events, hooks|Events, Observers|
+|Access API|Gates, Policies|
+|Queue, `hook_cron`|Jobs, Scheduler|
+|Form API|Form Request + Blade|
+|Twig|Blade|
+|Drush|Artisan|
+
+---
+
+## Финальная шпаргалка
 
 |Нужно|Используй|
 |---|---|
-|обработать URL|Route + Controller|
-|отфильтровать запрос|Middleware|
-|общую логику|Service + DI|
-|изменить структуру БД|миграцию|
-|работать с данными|Eloquent|
+|фильтр запроса|Middleware|
 |проверить ввод|Form Request|
-|проверить права|Policy / Gate|
-|отдать JSON|API Resource|
-|долгую операцию|Job|
-|запуск по времени|Scheduler|
-|реакцию на действие|Event / Observer|
-|ускорить повторное чтение|Cache|
+|проверить права|Policy|
+|сценарий|Action / Service|
+|подменяемая реализация|интерфейс + container|
+|долгая работа|Job|
+|работа по времени|Scheduler|
+|побочная реакция|Event|
+|защита от гонок|транзакция, lock, unique index|
+|формат ответа API|Resource|
+|большие объёмы|`chunkById`, `lazyById`|
