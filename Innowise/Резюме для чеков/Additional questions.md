@@ -1,7 +1,7 @@
 ---
 custom-width: 80
 ---
-
+---
 ## Contents
 
 - [[#1 AI in development]]
@@ -13,24 +13,60 @@ custom-width: 80
 
 # 1 AI in development
 
-## What AI gives a developer
+## How we use AI
 
-AI coding assistants like Claude Code and Codex help me work faster. They are very good at boilerplate code, tests, refactoring, explaining unfamiliar code, searching for the cause of a bug and writing documentation. They are weaker at architecture, security decisions and the business context of the project. So the developer stays responsible for the result. AI is a fast assistant, not an owner of the code.
+In our team AI is a normal working tool, like an IDE or static analysis. But there is no single rule for all projects. How much we use it depends on the client's requirements (NDA, data protection, security policy), the type of project and the risk of the task. We agree on this at the start of the project.
 
-## How to use AI effectively
+The main principle: AI can write a draft, but a developer owns 100% of the result. Every change is reviewed and tested, no matter who wrote it.
 
-1. **Give a good context.** I keep a `CLAUDE.md` or `AGENTS.md` file in the repository. It describes the architecture, the coding standards, the main commands (tests, linters) and the rules, for example "business logic only in services". The assistant then follows the rules of the project and not generic habits.
-2. **Plan first, code second.** For a bigger task, I ask the assistant to read the code and write a plan. I review the plan and only then ask for the implementation. It is much cheaper to fix a plan than to fix a wrong implementation.
-3. **Work in small steps.** One small task, one small diff. Small changes are easy to review and easy to revert.
-4. **Always verify.** I run tests, PHPStan, PHPCS and the application itself. I read the whole diff like a code review of a junior colleague. A green test suite is the best protection against a confident but wrong answer.
-5. **Let AI write tests, but check them.** A test that only repeats the implementation proves nothing, so I check what the test really asserts.
-6. **Protect the data.** I never put secrets, passwords or private customer data into a prompt. I also check that the assistant does not add a dependency I do not know.
-7. **Use version control as a safety net.** Feature branches, small commits and pull requests make every AI change visible and reversible.
-8. **Keep learning the fundamentals.** If I do not understand the generated code, I do not merge it.
+## How much AI, in percent
+
+The numbers are approximate. They show the share of code where AI writes the first draft.
+
+|Situation|Share of AI|What we do|
+|---|---|---|
+|Strict client: banking, medicine, government, strict NDA|0–10%|No client code or data in cloud tools. AI only for general questions without project details, or an approved private model|
+|AI is allowed with limits|20–40%|Approved tools only. Boilerplate, tests, documentation. No secrets or personal data|
+|Large legacy system|20–30%|Mostly to understand the code and find the cause of bugs. Changes are small and careful|
+|Regular commercial product|40–60%|Features by an approved plan, tests, refactoring, code review support|
+|Prototype, MVP, internal tool|70–80%|Fast generation to check an idea. Before production we review and often rewrite parts|
+
+The share also depends on the task:
+
+- **High (70–90%):** boilerplate, CRUD, forms, data fixtures, test drafts, documentation.
+- **Medium (30–60%):** business logic, integrations, refactoring.
+- **Low (0–20%):** architecture, authentication and access control, payments, complex data migrations. Here AI is a second opinion, not the author.
+
+## Examples from my projects
+
+- **PartnerHub, ERP integration.** AI can draft the API client, the data mapping and PHPUnit tests with mocked responses. The retries, the matching by ERP identifiers and the access rules are my decisions. Real partner data and prices never go into a prompt.
+- **PartnerHub, stale prices.** For a bug like this, the assistant helps to list possible causes and find where the price is rendered. I verify the hypothesis in the database and logs, fix the cache tags and contexts and add a test.
+- **DrupalJira, Kanban board.** AI helps with the draft of a Playwright test and the boilerplate of the `time_log` entity. I check the access control and the transition rules myself.
+- **Live Voting App and other React or Next.js work.** The risk is lower, so AI drafts more: components, API requests and Vitest tests. I still review the whole diff.
+
+## Our workflow
+
+1. **Rules in the repository.** `CLAUDE.md` or `AGENTS.md` describes the architecture, standards, commands and limits.
+2. **Plan first.** The assistant reads the code and proposes a plan. I review it before the implementation.
+3. **Small steps.** One task, one small diff, one pull request.
+4. **Quality gates.** Tests, PHPStan, PHPCS, CI and human code review.
+5. **Data protection.** No secrets or private data in prompts. Every new dependency is checked.
+
+## My approach as an experienced developer
+
+I do not only generate code with AI, I also decide where it should not be used. When the tech lead was on vacation and I took over part of the duties, the same rule applied to every pull request: the author must understand and explain the code, no matter who drafted it.
 
 > [!question] How do you use AI in your daily work?
 > 
-> I use Claude Code and Codex to plan features, write code and tests, refactor and investigate bugs. I give the assistant the project rules in a `CLAUDE.md` file, I work in small steps, and I always verify the result with tests and static analysis. In this way I become faster without losing quality.
+> I use Claude Code and Codex for planning, code, tests, refactoring and bug investigation. How much I use them depends on the project and the client's rules. On a regular product AI can draft about 40–60% of the code, on a strict NDA project it can be close to zero. In every case I review the result and I am responsible for it.
+
+> [!question] What percentage of your code is written by AI?
+> 
+> There is no fixed number. For boilerplate and tests it can be 70–90%, for business logic 30–60%, and for security or architecture very little. But 100% of the code is reviewed by a developer.
+
+> [!question] What if the client does not allow AI?
+> 
+> Then we do not use it with their code or data. It is part of the contract and the security policy. Our process works without AI, because the quality comes from design, tests and code review.
 
 > [!question] What are the risks of AI-generated code?
 > 
@@ -38,7 +74,7 @@ AI coding assistants like Claude Code and Codex help me work faster. They are ve
 
 > [!question] Can AI replace a developer?
 > 
-> No. AI speeds up the typing and the routine work, but someone must understand the requirements, make architectural decisions, take responsibility for security and quality, and talk to people. A developer who uses AI well is more productive than one who does not.
+> No. AI speeds up the routine work, but someone must understand the requirements, make architectural decisions, take responsibility for security and quality, and talk to people.
 
 ## Useful concepts
 
