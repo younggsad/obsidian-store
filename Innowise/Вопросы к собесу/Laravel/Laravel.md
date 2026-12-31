@@ -1,1460 +1,393 @@
 ---
 custom-width: 80
 ---
----
+# Laravel — Middle / Senior
 
-# Часть 1. Как работает один запрос
+Конспект для собеседования · Laravel 13.x · 25 вопросов
 
-## Шаг 0. Общая картина
+Сначала ответь на вопрос вслух. Назови механизм, приведи пример сбоя и объясни компромисс. Затем сравни ответ с английским вариантом в конце блока. Ссылки перед ответами ведут в документацию Laravel.
 
-Laravel — это готовый каркас веб-приложения на PHP. Браузер присылает **запрос**, приложение возвращает **ответ**. По пути запрос проходит несколько частей:
+- [[#Архитектура и контейнер]] · 1–5
+- [[#HTTP и доступ]] · 6–9
+- [[#Eloquent и база данных]] · 10–15
+- [[#API и асинхронная обработка]] · 16–20
+- [[#Эксплуатация и тесты]] · 21–25
 
-|Часть Laravel|Что делает|
-|---|---|
-|`public/index.php`|принимает все запросы|
-|Middleware|проверяет запрос до контроллера|
-|Route|выбирает код по методу и адресу|
-|Form Request|проверяет права и данные|
-|Controller|выполняет действие и возвращает ответ|
-|Model (Eloquent)|работает с данными|
-|База данных|хранит данные|
+# Архитектура и контейнер
 
-Наш путь:
+## 01. Как Laravel обрабатывает запрос?
 
-```text
-POST /tasks → Middleware → Route → Проверка данных → Controller → Model → БД → Ответ
-```
+Точка входа HTTP — `public/index.php`. Composer подключает автозагрузку, `bootstrap/app.php` создаёт и настраивает приложение. HTTP Kernel запускает загрузку фреймворка, включая конфигурацию и провайдеры. Запрос проходит через глобальные middleware. Router находит маршрут, запускает его middleware и передаёт управление обработчику. Ответ проходит обратно через уже пройденные middleware.
 
-### Теория и определения
+Middleware может вернуть ответ досрочно. Например, если контроллер не вызван, а клиент получил 429, сначала проверь ограничение частоты запросов. Если запрос отсутствует в логах Laravel, проверь ещё и reverse proxy.
 
-**PHP** — серверный язык программирования для веб-разработки. Отвечает за обработку запроса на сервере и формирование ответа. Работает с веб-сервером (Nginx, Apache) и базами данных. Создан для динамических сайтов и приложений.
+В обычном PHP-FPM приложение загружается заново для каждого запроса. В Octane один worker обслуживает много запросов. От этого зависит время жизни состояния в памяти.
 
-**Laravel** — PHP-фреймворк с открытым исходным кодом по архитектуре MVC. Отвечает за маршруты, работу с данными, безопасность, очереди и кэш. Использует Composer и компоненты Symfony. Создан, чтобы не писать типовые части приложения заново.
+[lifecycle](https://laravel.com/docs/13.x/lifecycle)
 
-**MVC** — паттерн разделения приложения: Model отвечает за данные, View за отображение, Controller за обработку запроса. Нужен, чтобы части можно было менять независимо.
+**Interview answer**
 
-**Composer** — менеджер зависимостей PHP. Отвечает за установку пакетов и автозагрузку классов. Работает с файлами composer.json и composer.lock.
+Laravel boots the application, runs global middleware, matches a route and executes its middleware before calling the handler. The response travels back through the pipeline. When a controller is never reached, I check where the request could have been rejected, starting with the proxy and middleware.
 
-### На чём построен Laravel
+## 02. Как контейнер разрешает зависимости?
 
-**Ядро Laravel — Service Container.** Это объект, который создаёт классы и подставляет им зависимости. Части фреймворка (база, кэш, очереди, почта) подключаются к нему через **Service Providers**. Под фреймворком лежат PHP, Composer и компоненты Symfony.
-
-**Данные** описываются моделями **Eloquent**: класс `Task` соответствует таблице `tasks`, объект соответствует строке.
-
-### Laravel и Drupal: основа
-
-|Drupal|Laravel|
-|---|---|
-|Entity Type (`node`, `time_log`)|класс модели (`Task`, `TimeLog`)|
-|конкретная entity|объект модели|
-|bundle|прямого аналога нет: отдельная модель или поле `type`|
-|поля (Field API)|колонки, создаваемые миграциями|
-|Entity Reference|связи `belongsTo`, `hasMany`|
-|Entity Query|`Task::where(...)`|
-
-Entity API — большая система с полями, переводами, ревизиями и проверкой доступа. Eloquent проще: читает, сохраняет и связывает строки, остальное добавляют отдельно.
-
-### Где хранятся настройки
-
-В Laravel вместо YAML используются PHP-файлы, а в базе лежат в основном данные приложения.
-
-|Что|Drupal|Laravel|
-|---|---|---|
-|маршруты|`*.routing.yml`|`routes/web.php`, `routes/api.php`|
-|сервисы|`*.services.yml`|Service Providers|
-|настройки|в БД, переносятся через YAML|`config/*.php` и `.env`|
-|структура данных|Entity и Field API|миграции|
-|права доступа|`*.permissions.yml` и роли|Policies и Gates|
-
-В Drupal настройки из админки хранятся в БД и выгружаются в YAML командой `drush cex`, загружаются командой `drush cim`. В Laravel настройки сразу лежат в коде и попадают в git. Секреты и значения конкретного сервера хранят в `.env`, который не коммитят. Настройку, которую меняет администратор через сайт, хранят в своей таблице БД.
-
-> [!question] Как ответить на собеседовании
-> 
-> **На чём построен Laravel?**
-> 
-> Основа — Service Container и Service Providers. С данными работает Eloquent, ORM по паттерну Active Record. Модель по роли похожа на Entity в Drupal, но проще.
-> 
-> **Где хранится конфигурация?**
-> 
-> В PHP-файлах `config/`, значения окружения — в `.env`, структура базы описывается миграциями.
-
-### Все технологии: обзор
-
-### Основа
-
-Это то, на чём стоит сам фреймворк.
-
-**PHP**
-
-- Что это: серверный язык программирования.
-- Отвечает за: выполнение кода на сервере.
-- Работает с: веб-сервером и БД.
-- Создано для: динамических веб-приложений.
-- В Drupal: тот же PHP.
-
-**Composer**
-
-- Что это: менеджер зависимостей PHP.
-- Отвечает за: установку пакетов и автозагрузку классов.
-- Работает с: composer.json и composer.lock.
-- Создано для: управления библиотеками и версиями.
-- В Drupal: тот же Composer.
-
-**Symfony**
-
-- Что это: набор компонентов и PHP-фреймворк.
-- Отвечает за: запрос, ответ, консоль, маршруты.
-- Работает с: Laravel использует его компоненты.
-- Создано для: повторного использования готовых частей.
-- В Drupal: тоже основа Drupal.
-
-**Artisan**
-
-- Что это: консоль Laravel.
-- Отвечает за: генерацию файлов и служебные команды.
-- Работает с: миграциями, очередями, кэшем.
-- Создано для: автоматизации разработки.
-- В Drupal: Drush.
-
-> [!question] Как ответить на собеседовании
-> 
-> **Что лежит под Laravel?**
-> 
-> PHP, Composer и компоненты Symfony.
-
-### Запрос и ответ
-
-Эти части проводят запрос от браузера до ответа.
-
-**Routing**
-
-- Что это: система маршрутов.
-- Отвечает за: выбор кода по методу и адресу.
-- Работает с: контроллерами и middleware.
-- Создано для: связи URL с действиями.
-- В Drupal: routing.yml.
-
-**Middleware**
-
-- Что это: слой до и после контроллера.
-- Отвечает за: вход, CSRF, лимиты, язык.
-- Работает с: Request и Response.
-- Создано для: общих проверок в одном месте.
-- В Drupal: access checks и HTTP middleware.
-
-**Controller**
-
-- Что это: класс обработки запроса.
-- Отвечает за: вызов логики и возврат ответа.
-- Работает с: моделями, сервисами, views.
-- Создано для: связи HTTP и логики.
-- В Drupal: Controller.
-
-**Form Request**
-
-- Что это: класс проверки запроса.
-- Отвечает за: правила и права на отправку.
-- Работает с: Validator и контейнером.
-- Создано для: разгрузки контроллера.
-- В Drupal: validate в Form API.
-
-**Blade**
-
-- Что это: шаблонизатор.
-- Отвечает за: формирование HTML.
-- Работает с: данными из контроллера.
-- Создано для: удобных и безопасных шаблонов.
-- В Drupal: Twig.
-
-> [!question] Как ответить на собеседовании
-> 
-> **Какой путь у запроса?**
-> 
-> index.php, middleware, маршрут, проверка данных, контроллер, модель, ответ.
-
-### Ядро
-
-Эти части собирают приложение.
-
-**Service Container**
-
-- Что это: фабрика объектов.
-- Отвечает за: создание классов и зависимостей.
-- Работает с: Reflection и провайдерами.
-- Создано для: слабой связанности и тестов.
-- В Drupal: контейнер сервисов.
-
-**Service Provider**
-
-- Что это: класс настройки при запуске.
-- Отвечает за: регистрацию и запуск сервисов.
-- Работает с: контейнером.
-- Создано для: сборки частей приложения.
-- В Drupal: services.yml.
-
-**Facade**
-
-- Что это: статический интерфейс к объекту.
-- Отвечает за: короткий доступ к сервисам.
-- Работает с: контейнером.
-- Создано для: краткой записи и подмен в тестах.
-- В Drupal: вызовы \Drupal::.
-
-**Config и .env**
-
-- Что это: PHP-файлы настроек и переменные окружения.
-- Отвечает за: настройки и секреты.
-- Работает с: функциями config и env.
-- Создано для: разных окружений без правки кода.
-- В Drupal: Config API и settings.php.
-
-> [!question] Как ответить на собеседовании
-> 
-> **Что такое ядро Laravel?**
-> 
-> Service Container, в который Service Providers регистрируют сервисы.
-
-### Данные
-
-Эти части отвечают за базу данных.
-
-**MySQL и PostgreSQL**
-
-- Что это: реляционные СУБД.
-- Отвечает за: хранение данных и транзакции.
-- Работает с: SQL.
-- Создано для: надёжной работы с таблицами.
-- В Drupal: те же СУБД.
-
-**ORM**
-
-- Что это: отображение таблиц на объекты.
-- Отвечает за: чтение и сохранение объектов.
-- Работает с: реляционной БД.
-- Создано для: работы без ручного SQL.
-- В Drupal: Entity API.
-
-**Eloquent**
-
-- Что это: ORM Laravel (Active Record).
-- Отвечает за: модели, связи, события.
-- Работает с: Query Builder и PDO.
-- Создано для: удобной работы с данными.
-- В Drupal: Entity API.
-
-**Query Builder**
-
-- Что это: конструктор запросов.
-- Отвечает за: безопасное построение SQL.
-- Работает с: PDO.
-- Создано для: запросов без моделей.
-- В Drupal: Database API.
-
-**Миграции**
-
-- Что это: описание изменений схемы в коде.
-- Отвечает за: таблицы, колонки, индексы.
-- Работает с: Schema Builder и git.
-- Создано для: версионирования базы.
-- В Drupal: hook_update_N.
-
-> [!question] Как ответить на собеседовании
-> 
-> **Чем Eloquent отличается от Query Builder?**
-> 
-> Eloquent возвращает модели со связями и событиями, Query Builder — простые объекты и работает быстрее.
-
-### Пользователи и API
-
-Эти части отвечают за вход, права и обмен данными.
-
-**Auth**
-
-- Что это: аутентификация.
-- Отвечает за: определение пользователя.
-- Работает с: guards и providers.
-- Создано для: входа в приложение.
-- В Drupal: Authentication API.
-
-**Policy и Gate**
-
-- Что это: правила авторизации.
-- Отвечает за: право на действие.
-- Работает с: пользователем и моделью.
-- Создано для: защиты данных.
-- В Drupal: Access API и permissions.
-
-**REST API**
-
-- Что это: стиль обмена по HTTP.
-- Отвечает за: доступ к данным.
-- Работает с: JSON.
-- Создано для: связи с фронтендом и мобильными.
-- В Drupal: REST и JSON:API.
-
-**API Resource**
-
-- Что это: преобразователь модели в JSON.
-- Отвечает за: формат ответа.
-- Работает с: моделями и коллекциями.
-- Создано для: контроля отдаваемых полей.
-- В Drupal: сериализация.
-
-**Sanctum**
-
-- Что это: пакет аутентификации.
-- Отвечает за: вход SPA и мобильных.
-- Работает с: cookie и токенами.
-- Создано для: простой защиты API.
-- В Drupal: Basic Auth и модули OAuth.
-
-**Passport**
-
-- Что это: сервер OAuth2.
-- Отвечает за: выдачу токенов клиентам.
-- Работает с: сторонними приложениями.
-- Создано для: доступа без передачи пароля.
-- В Drupal: Simple OAuth.
-
-> [!question] Как ответить на собеседовании
-> 
-> **Аутентификация и авторизация?**
-> 
-> Первая проверяет, кто вы, вторая — что вам можно.
-
-### Фоновая работа
-
-Эти части выполняют то, что пользователь не должен ждать.
-
-**Queue и Job**
-
-- Что это: очередь и задача в ней.
-- Отвечает за: отложенное выполнение и повторы.
-- Работает с: Redis, БД, SQS, worker.
-- Создано для: долгих операций.
-- В Drupal: Queue API.
-
-**Redis**
-
-- Что это: хранилище в памяти.
-- Отвечает за: кэш, очереди, сессии, блокировки.
-- Работает с: Laravel Cache и Queue.
-- Создано для: быстрого доступа к данным.
-- В Drupal: модуль Redis.
-
-**Events**
-
-- Что это: события и слушатели.
-- Отвечает за: реакции на действия.
-- Работает с: очередями.
-- Создано для: слабой связанности.
-- В Drupal: Events и hooks.
-
-**Scheduler**
-
-- Что это: расписание в коде.
-- Отвечает за: запуск команд по времени.
-- Работает с: cron.
-- Создано для: регулярных задач.
-- В Drupal: hook_cron.
-
-**Notifications**
-
-- Что это: уведомления.
-- Отвечает за: отправку по каналам.
-- Работает с: почтой, БД, Slack.
-- Создано для: единого способа сообщать пользователю.
-- В Drupal: Mail API.
-
-**Cache**
-
-- Что это: временное хранилище.
-- Отвечает за: ускорение и снижение нагрузки.
-- Работает с: Redis, Memcached, файлами.
-- Создано для: повторного использования результатов.
-- В Drupal: Cache API.
-
-> [!question] Как ответить на собеседовании
-> 
-> **Зачем очереди?**
-> 
-> Чтобы долгая работа выполнялась отдельно и пользователь не ждал.
-
-### Инфраструктура и качество
-
-Эти инструменты помогают запускать и проверять приложение.
-
-**Docker и Sail**
-
-- Что это: контейнеризация и обёртка для Laravel.
-- Отвечает за: одинаковое окружение.
-- Работает с: Compose.
-- Создано для: разработки и запуска без различий.
-- В Drupal: DDEV и Lando.
-
-**Pest и PHPUnit**
-
-- Что это: инструменты тестирования.
-- Отвечает за: проверку поведения.
-- Работает с: фабриками и fakes.
-- Создано для: защиты от регрессий.
-- В Drupal: PHPUnit.
-
-**Telescope и Pulse**
-
-- Что это: отладка и мониторинг.
-- Отвечает за: запросы и метрики.
-- Работает с: приложением Laravel.
-- Создано для: поиска проблем.
-- В Drupal: Devel и Webprofiler.
-
-**Octane**
-
-- Что это: долгоживущий сервер.
-- Отвечает за: ускорение обработки запросов.
-- Работает с: FrankenPHP, Swoole, RoadRunner.
-- Создано для: высокой нагрузки.
-- В Drupal: прямого аналога нет.
-
-**Vite**
-
-- Что это: сборщик фронтенда.
-- Отвечает за: сборку JS и CSS.
-- Работает с: Blade, Vue, React.
-- Создано для: быстрой разработки интерфейса.
-- В Drupal: libraries.yml (подключение).
-
-> [!question] Как ответить на собеседовании
-> 
-> **Как проверяют Laravel-приложение?**
-> 
-> Feature- и unit-тестами на Pest или PHPUnit.
-
----
-
-## Шаг 1. Таблица: где хранить задачи (миграция)
-
-### Теория и определения
-
-**Миграция** — класс, описывающий изменение структуры базы. Отвечает за таблицы, колонки, индексы и ключи. Работает с Schema Builder и командой artisan migrate. Создана для версионирования базы в git.
-
-**Artisan** — консольный интерфейс Laravel. Отвечает за генерацию файлов, миграции, очереди и кэш. Построен на Symfony Console.
-
-**Внешний ключ** — ограничение базы, которое связывает строку с записью другой таблицы и не даёт сослаться на несуществующую.
-
-### Как это работает
-
-### Проблема
-
-Нужна таблица `tasks`. Если создать её руками в базе, у коллеги и на сервере её не будет.
-
-### Решение
-
-**Миграция** — PHP-файл, в котором описано изменение базы. Он лежит в git, и любой может создать такую же таблицу одной командой.
-
-```bash
-php artisan make:model Task -m   # модель + миграция
-```
+Dependency Injection означает, что объект получает зависимости извне. Service Container собирает граф этих объектов. Для конкретного класса контейнер может через Reflection исследовать конструктор и рекурсивно создать зависимости. Для интерфейса обычно нужно указать реализацию, для скалярного аргумента — источник значения.
 
 ```php
-Schema::create('tasks', function (Blueprint $table) {
-    $table->id();                  // номер задачи
-    $table->string('title');       // название
-    $table->foreignId('user_id')->constrained();  // чья задача
-    $table->timestamps();          // когда создана и изменена
-});
+$this->app->bind(PaymentGateway::class, StripeGateway::class);
 ```
 
-```bash
-php artisan migrate   # выполнить
-```
+Если одна реализация нужна только определённому потребителю, применяют contextual binding через `when()->needs()->give()`. Глобальная замена затронула бы остальных потребителей.
 
-`constrained()` — это внешний ключ: база не даст записать задачу несуществующего пользователя.
+Вызов `app(PaymentGateway::class)` внутри бизнес-метода скрывает зависимость. По конструктору проще понять требования класса и подставить тестовую реализацию.
 
-> [!question] Как ответить на собеседовании
-> 
-> **Что такое миграция?**
-> 
-> Это версия структуры базы данных в коде. Она нужна, чтобы у всех разработчиков и на серверах была одинаковая схема и изменения можно было отследить в git.
+[container](https://laravel.com/docs/13.x/container)
 
----
+**Interview answer**
 
-## Шаг 2. Модель: как работать с таблицей из PHP
+The container resolves concrete classes recursively using constructor type hints. I bind an interface when the container needs to choose an implementation. If that choice depends on the consumer, I use contextual binding and keep the dependency explicit in the constructor.
 
-### Теория и определения
+## 03. Чем отличаются bind, singleton и scoped?
 
-**ORM** — Object-Relational Mapping, технология отображения таблиц базы на объекты кода. Отвечает за чтение, сохранение и связи данных. Работает поверх SQL-базы (MySQL, PostgreSQL, SQLite). Создана, чтобы работать с данными через объекты, а не писать SQL вручную.
+- `bind` обычно создаёт новый объект при каждом разрешении.
+- `singleton` возвращает один экземпляр в рамках контейнера. У разных процессов свои экземпляры.
+- `scoped` переиспользует экземпляр внутри одного жизненного цикла. Laravel очищает такие экземпляры перед следующим запросом Octane или заданием queue worker.
 
-**Eloquent** — встроенная ORM Laravel по паттерну Active Record. Отвечает за модели, связи, преобразование типов и события моделей. Работает поверх Query Builder и PDO.
+Тонкая ошибка возникает, когда singleton получает scoped-объект в конструкторе и хранит ссылку. Очистка контейнера не удалит эту ссылку. Так данные предыдущего клиента могут попасть в следующий запрос. Передавай контекст в метод либо сократи время жизни зависимого сервиса.
 
-**Active Record** — паттерн, при котором объект содержит данные строки и сам умеет себя сохранять и удалять.
+[container](https://laravel.com/docs/13.x/container)
 
-**PDO** — расширение PHP с единым интерфейсом к разным базам и поддержкой подготовленных запросов.
+**Interview answer**
 
-### Как это работает
+I choose a binding based on how long its state is valid. A singleton can outlive a request in a long-running worker. Even a scoped dependency can leak if a singleton captures it, so I pass request-specific data at call time or scope both objects.
 
-### Проблема
+## 04. Что делают Service Providers и Facades?
 
-Писать SQL на каждое действие долго и легко ошибиться.
+Провайдер описывает сборку приложения. В `register()` регистрируют зависимости. В `boot()` можно использовать сервисы других зарегистрированных провайдеров, например для настройки обработчиков. Попытка разрешить чужой сервис слишком рано делает результат зависимым от порядка регистрации.
 
-### Решение
+Вызов `Cache::get('key')` выглядит статическим. Facade через `__callStatic` перенаправляет вызов объекту, который разрешается из контейнера. Поэтому у Laravel Facades есть поддержка подмен в тестах.
 
-**Eloquent** — это ORM: инструмент, который позволяет работать со строками таблицы как с объектами.
+Facade удобен для короткой интеграции с фреймворком. Когда класс использует много внешних сервисов, параметры конструктора лучше показывают его связи и помогают заметить лишние обязанности.
 
-- класс `Task` ↔ таблица `tasks`;
-- объект `$task` ↔ одна строка;
-- свойство `$task->title` ↔ колонка.
+[facades](https://laravel.com/docs/13.x/facades)
+
+**Interview answer**
+
+Providers register bindings and boot framework integrations. A facade is a static-looking proxy to an underlying service, which is why Laravel can mock it. I prefer constructor injection when collaborators are central to the class’s behavior.
+
+## 05. Как разделить обязанности между Controller, Service и Repository?
+
+Controller переводит HTTP-запрос в вызов операции и формирует ответ. Прикладная операция, которую часто называют Action или Service, координирует шаги и задаёт границу транзакции. Правило, зависящее только от состояния сущности, удобно держать рядом с ней. DTO фиксирует форму данных, но сам по себе не доказывает их корректность.
+
+Eloquent реализует Active Record. Модель представляет запись и умеет сохранять себя. Для сложной выборки часто достаточно scope или отдельного Query Object. Repository оправдан, когда контракт скрывает значимые детали хранения или выражает устойчивую операцию предметной области.
+
+На ревью спроси, что изменится при замене реализации. Если интерфейс возвращает Eloquent Builder, вызывающий код по-прежнему зависит от Eloquent. Такая граница может быть полезна для повторного использования запроса, но независимость от ORM она не обеспечивает.
+
+[eloquent](https://laravel.com/docs/13.x/eloquent)
+
+**Interview answer**
+
+I keep HTTP concerns in the controller and put transaction boundaries in the use case. I start with Eloquent and extract a repository when it hides a meaningful persistence decision. An interface that simply mirrors the ORM adds maintenance cost without giving me much flexibility.
+
+# HTTP и доступ
+
+## 06. Как связаны маршрутизация, middleware и Model Binding?
+
+Route Model Binding преобразует параметр маршрута в модель. Для `{article:slug}` поиск выполняется по slug. При отсутствии модели стандартный результат — 404. Порядок middleware важен. Если проверка использует готовую модель, binding уже должен быть выполнен.
+
+Для `/teams/{team}/projects/{project}` два существующих ID ещё не доказывают, что проект принадлежит команде. `scopeBindings()` позволяет искать дочернюю модель через отношение родителя. Отдельно проверяют право текущего пользователя на действие.
+
+Ограничение частоты удобно привязать к пользователю или клиенту API. Один лимит по IP может объединить множество сотрудников за общим NAT.
+
+[routing](https://laravel.com/docs/13.x/routing)
+
+**Interview answer**
+
+Model binding resolves route parameters into models. For nested resources I scope the child lookup to the parent, then authorize the action against the resolved model. Those checks answer different questions about the relationship and the caller’s permissions.
+
+## 07. Что гарантируют Form Request и validated()?
+
+Form Request позволяет подготовить входные данные в `prepareForValidation()`, проверить разрешение через `authorize()` и описать правила в `rules()`. Ошибка валидации для запроса, ожидающего JSON, обычно даёт 422. Для обычной HTML-формы Laravel обычно возвращает redirect с ошибками в сессии.
+
+В PATCH различай отсутствующее поле и явный `null`. Правило `sometimes` применяет остальные правила только при наличии поля. `nullable` допускает null. Для вложенного объекта перечисляй разрешённые ключи, например `'profile' => 'array:name,timezone'`, и валидируй значения отдельно.
+
+`unique` проверяет состояние на момент SELECT. Два конкурентных запроса могут пройти проверку. Окончательную гарантию даёт уникальное ограничение БД.
+
+[validation](https://laravel.com/docs/13.x/validation)
+
+**Interview answer**
+
+I use a Form Request for input preparation, authorization and validation. For partial updates I distinguish missing fields from explicit nulls and restrict nested keys. A uniqueness rule improves feedback, but the database constraint enforces uniqueness under concurrency.
+
+## 08. Чем отличаются authentication, authorization, guard и provider?
+
+Authentication устанавливает личность. Guard определяет, как она устанавливается в текущем запросе, например через сессию. User Provider отвечает за получение пользователя из хранилища. Это отдельное понятие от Service Provider.
+
+Authorization определяет разрешённые действия. Gate удобно использовать для общей способности, например входа в административную панель. Policy группирует правила вокруг ресурса. Проверка роли не заменяет проверку принадлежности записи организации.
+
+Для API отсутствие действительных учётных данных обычно даёт 401, отказ уже известному пользователю — 403. Чтобы не раскрывать существование чужого ресурса, отказ можно намеренно представить как 404. Список записей также нужно ограничивать в запросе. `viewAny` сам по себе строки не фильтрует.
+
+[authentication](https://laravel.com/docs/13.x/authentication) · [authorization](https://laravel.com/docs/13.x/authorization)
+
+**Interview answer**
+
+A guard determines how a request is authenticated, and a user provider retrieves the identity. Policies decide what that identity can do. For a multi-tenant API I scope list queries to the tenant and authorize individual actions, including updates and deletes.
+
+## 09. Как выбрать между Sanctum, сессией и OAuth?
+
+Для собственной SPA и API с общим корневым доменом Sanctum поддерживает сессионную аутентификацию. Браузер отправляет cookie автоматически, поэтому изменяющие состояние запросы требуют защиты от CSRF. Для SPA на другом поддомене важны настройки stateful domains, cookie и запросов с credentials.
+
+Для мобильного клиента или простого API можно выдавать персональные Bearer-токены Sanctum с ограниченными abilities. Для полноценной делегации доступа сторонним приложениям через OAuth 2.0 рассматривают Passport.
+
+У first-party SPA метод `tokenCan()` может вернуть true по замыслу Sanctum. Доступ к конкретному объекту всё равно проверяет Policy. CORS управляет доступом браузерного JavaScript к cross-origin ответам и не устанавливает личность клиента.
+
+[sanctum](https://laravel.com/docs/13.x/sanctum) · [csrf](https://laravel.com/docs/13.x/csrf)
+
+**Interview answer**
+
+For a first-party SPA I use Sanctum’s session authentication with CSRF protection. For simple API clients I can issue scoped personal access tokens. If third parties need delegated OAuth access, I consider Passport. Resource policies still apply in all three cases.
+
+# Eloquent и база данных
+
+## 10. Когда Eloquent выполняет SQL и откуда берётся N+1?
+
+`$order->items()` возвращает объект отношения, на который можно добавить условия. `$order->items` возвращает загруженный результат и при необходимости запускает запрос. Результат кешируется в экземпляре модели. После изменения данных старое отношение может потребовать перезагрузки.
+
+Если в цикле по 100 заказам обращаться к незагруженному customer, можно получить 101 запрос. `Order::with('customer')->get()` для обычного belongsTo обычно укладывается в два. Для morphTo число запросов зависит от количества типов.
+
+Ловушка — вызвать `$order->items()->count()` в цикле после eager loading. Это новый SQL каждый раз. Если нужен только размер, возьми `withCount('items')`. В разработке `Model::preventLazyLoading()` помогает обнаруживать случайную ленивую загрузку.
+
+[eloquent-relationships](https://laravel.com/docs/13.x/eloquent-relationships)
+
+**Interview answer**
+
+I distinguish the relationship method, which builds a query, from the property, which returns related data. I eager load what the response needs and use withCount for counts. I also inspect query counts because calling a relationship method inside a loop can still trigger N+1.
+
+## 11. Как работают mass assignment, casts и model events?
+
+`$fillable` задаёт разрешённые атрибуты для массового присваивания через `fill`, `create` и обновление экземпляра. Прямое присваивание свойства и массовый запрос через Builder обходят эту защиту. Системные поля вроде `owner_id` лучше получать из доверенного контекста.
+
+Casts преобразуют представление значений между PHP и хранилищем, например строку статуса в Enum. `isDirty()` показывает несохранённые изменения, `wasChanged()` — изменения последнего сохранения.
+
+`Order::where(...)->update([...])` не загружает каждую модель. События `updating` и `updated` для отдельных экземпляров не сработают. Если аудит зависит от Observer, массовая операция оставит пробел. Реши заранее, как регистрировать такие изменения.
+
+[eloquent](https://laravel.com/docs/13.x/eloquent)
+
+**Interview answer**
+
+Mass assignment rules apply to specific model operations. Bulk updates bypass per-model events because no models are hydrated. If auditing is mandatory, I make sure bulk writes have an explicit audit path and test that path separately.
+
+## 12. Как искать и исправлять медленные SQL-запросы?
+
+Сначала раздели две причины задержки — один дорогой SQL и много дешёвых запросов. `DB::listen()` показывает отдельные запросы. `DB::whenQueryingForLongerThan()` позволяет реагировать на суммарное время запросов за запрос приложения. Не записывай чувствительные bindings в логи.
+
+Для выборки `WHERE tenant_id = ? AND status = ? ORDER BY created_at DESC, id DESC LIMIT 50` кандидат на B-tree индекс — `(tenant_id, status, created_at, id)`. Начальные равенства сужают диапазон, оставшиеся поля поддерживают порядок. Если status часто отсутствует, этот же индекс может оказаться хуже для сортировки.
+
+Проверь план через EXPLAIN на реалистичных данных. Смотри на количество прочитанных строк, сортировку и расхождение оценок с фактом. EXPLAIN ANALYZE исполняет запрос. Индексы занимают место и увеличивают стоимость записи.
+
+[database](https://laravel.com/docs/13.x/database) · [queries](https://laravel.com/docs/13.x/queries)
+
+**Interview answer**
+
+I first separate query count from query latency. Then I inspect the execution plan and design an index around the actual filter and sort order. I verify it with representative data and measure the write overhead before keeping it.
+
+## 13. Как обрабатывать миллионы записей и выбирать пагинацию?
+
+`get()` материализует весь набор. `chunk()` обрабатывает порции, `lazy()` отдаёт элементы через LazyCollection поверх порций. `cursor()` гидратирует модели по одной, но не поддерживает eager loading отношений, а драйвер PDO может буферизовать исходные результаты.
+
+Если в процессе меняется поле фильтра, OFFSET может пропустить строки. После обработки первых 100 записей со статусом pending они исчезнут из выборки. Следующий OFFSET 100 пропустит ещё 100. Используй `chunkById()` или `lazyById()` со стабильным ключом.
+
+Для UI `paginate()` обычно считает общее количество, `simplePaginate()` обходится без него. `cursorPaginate()` продолжает выборку по значениям сортировки. Нужен однозначный порядок, например `created_at, id` без NULL. Переход на произвольную страницу по номеру теряется. Курсор не фиксирует снимок данных.
+
+[eloquent](https://laravel.com/docs/13.x/eloquent) · [pagination](https://laravel.com/docs/13.x/pagination)
+
+**Interview answer**
+
+For a batch that updates its own filter, I use chunkById with a stable key to avoid skipping rows. For a large feed I prefer cursor pagination with a unique tie-breaker. The trade-off is losing direct page-number navigation and a built-in total count.
+
+## 14. Почему одной транзакции иногда недостаточно?
+
+`DB::transaction()` фиксирует изменения при успешном завершении callback и откатывает их при вышедшем исключении. Если поймать исключение внутри и вернуть false, Laravel увидит нормальное завершение. Транзакция действует в пределах подключения и не откатывает внешний HTTP-вызов.
+
+Атомарность не запрещает двум запросам прочитать одинаковый остаток. Для простого списания выгодно объединить условие и изменение в один SQL. Количество должно быть заранее проверено как положительное целое.
 
 ```php
-class Task extends Model
-{
-    protected $fillable = ['title'];
+$changed = DB::table('products')
+    ->where('id', $id)
+    ->where('stock', '>=', $quantity)
+    ->decrement('stock', $quantity);
+
+if ($changed !== 1) {
+    throw new StockUnavailable();
 }
 ```
 
-```php
-$task = Task::find(5);        // SELECT ... WHERE id = 5
-$task->title = 'Новое имя';
-$task->save();                // UPDATE
-```
+Если вместе со списанием создаётся заказ, оба изменения помещают в одну транзакцию. Для повторной отправки того же заказа отдельно нужна идемпотентность.
 
-### Зачем `$fillable`
+[database](https://laravel.com/docs/13.x/database) · [queries](https://laravel.com/docs/13.x/queries)
 
-Это список полей, которые разрешено заполнять массивом. Без него злоумышленник мог бы добавить в форму поле `user_id` и создать задачу от чужого имени. Такая атака называется **mass assignment**.
+**Interview answer**
 
-> [!question] Как ответить на собеседовании
-> 
-> **Что такое Eloquent?**
-> 
-> ORM в Laravel по паттерну Active Record: модель соответствует таблице, объект — строке, и объект сам умеет себя сохранять.
+A transaction gives me atomicity, but concurrent transactions may still read the same stock level. I use a conditional update and check the affected row count. If the order and stock change must succeed together, I wrap both writes in one transaction.
 
----
+## 15. Когда выбирать pessimistic или optimistic locking?
 
-## Шаг 3. Маршрут: какой код запустить
+При пессимистической блокировке читают строку через `lockForUpdate()` внутри транзакции, проверяют состояние и сохраняют изменения. Конкурирующие записи могут ждать. Подходит для короткой операции с высокой вероятностью конфликта. Блокировку нельзя держать, пока пользователь заполняет форму.
 
-### Теория и определения
+Оптимистический подход хранит версию записи. Клиент присылает прочитанную версию. Сервер выполняет `UPDATE ... SET version = version + 1 WHERE id = ? AND version = ?` вместе с изменениями. Ноль обновлённых строк означает, что исходное условие уже не выполнено. Можно предложить перечитать запись. В обычном Eloquent save эта проверка автоматически не появляется.
 
-**Маршрутизация** — сопоставление HTTP-метода и адреса с обработчиком. Отвечает за то, какой код выполнится. Работает с контроллерами, middleware и model binding.
+Deadlock возникает при циклическом ожидании. Блокируй записи в одинаковом порядке, сокращай транзакции. `DB::transaction($callback, attempts: 3)` допускает повтор при распознанных конфликтах. Код callback может исполниться несколько раз.
 
-**HTTP** — протокол обмена «запрос — ответ» между клиентом и сервером. Запрос состоит из метода, адреса, заголовков и тела, ответ из статуса, заголовков и тела. Сам протокол не хранит состояние.
+[queries](https://laravel.com/docs/13.x/queries) · [database](https://laravel.com/docs/13.x/database)
 
-### Как это работает
+**Interview answer**
 
-### Проблема
+I use pessimistic locking for short, highly contested updates. For edits that span user interaction, I use a version check and handle stale writes explicitly. To reduce deadlocks I lock rows in a consistent order and keep retried transactions free of external side effects.
 
-Пришёл запрос `POST /tasks`. Приложение должно понять, что с ним делать.
+# API и асинхронная обработка
 
-### Решение
+## 16. Как спроектировать стабильный API на Laravel?
 
-**Маршрут** — правило «такой метод и такой адрес → такой код».
+API Resource задаёт внешний контракт ответа. Прямой возврат модели связывает JSON с доступными атрибутами и загруженными отношениями. В Resource используй `whenLoaded('customer')`, чтобы сериализация не инициировала лишний SQL. Нужные отношения загружает вызывающий код.
 
-```php
-// routes/web.php
-Route::post('/tasks', [TaskController::class, 'store'])
-    ->middleware('auth')
-    ->name('tasks.store');
-```
+Для создания ресурса обычно возвращают 201 и Location, для принятой фоновой операции — 202 и адрес проверки состояния, для успешного ответа без тела — 204. Ошибки полей удобно возвращать с 422, конфликт состояния — с 409. Для условного запроса с устаревшим If-Match подходит 412.
 
-Читаем по частям:
+Для повторяемого POST храни ключ идемпотентности в контексте клиента и операции, отпечаток содержимого и результат. Уникальное ограничение защищает от одновременного создания двух операций. Повтор с другим содержимым под тем же ключом отклоняй. Для незавершённой операции явно определи ответ.
 
-- `post` — метод: отправка новых данных;
-- `/tasks` — адрес;
-- `TaskController`, `store` — какой класс и метод вызвать;
-- `auth` — только для вошедших;
-- `name` — имя, по которому можно получить адрес: `route('tasks.store')`.
+[eloquent-resources](https://laravel.com/docs/13.x/eloquent-resources)
 
-> [!question] Как ответить на собеседовании
-> 
-> **Чем GET отличается от POST?**
-> 
-> GET получает данные и ничего не меняет. POST отправляет данные и обычно что-то создаёт.
+**Interview answer**
 
----
+I use API Resources to keep the response contract independent of the database schema. For retryable POST requests, I scope an idempotency key to the caller and operation, check the payload, and persist the outcome. A concurrent duplicate must not start a second operation.
 
-## Шаг 4. Middleware: проверки до контроллера
+## 17. Когда нужны Events, Listeners, Observers и Jobs?
 
-### Теория и определения
+Event выражает факт, например OrderPlaced. Listener реагирует на него. Один факт могут независимо обрабатывать аналитика и уведомления. Job выражает поручение, например GenerateInvoice. Observer реагирует на события жизненного цикла Eloquent и удобен, когда поведение действительно связано с сохранением модели.
 
-**Middleware** — слой между запросом и приложением. Отвечает за сквозные проверки: вход, CSRF, лимиты, язык. Работает с объектами Request и Response по паттерну Pipeline. Создан, чтобы не повторять проверки в контроллерах.
+Обычный listener выполняется синхронно. Для очереди listener реализует `ShouldQueue`, а фактическая асинхронность зависит от драйвера. Отправка события сама по себе не ускоряет ответ.
 
-**Cookie и сессия** — cookie это небольшие данные в браузере, отправляемые с запросами. Сессия это данные пользователя на сервере, найденные по идентификатору из cookie.
+Критичный порядок шагов лучше сделать явным в операции. Если создание заказа невозможно без резерва товара, не прячь резерв в необязательном фоновом listener. Для реакции после фиксации данных есть `ShouldDispatchAfterCommit` у события и `ShouldQueueAfterCommit` у queued listener.
 
-### Как это работает
+[events](https://laravel.com/docs/13.x/events) · [queues](https://laravel.com/docs/13.x/queues)
 
-### Проблема
+**Interview answer**
 
-Проверка «вошёл ли пользователь» нужна на десятках страниц. Копировать её в каждый метод плохо.
+An event describes something that happened, while a job requests work. I use listeners for independent reactions and keep mandatory steps explicit in the use case. Events are synchronous by default, so I deliberately choose which listeners can run later.
 
-### Решение
+## 18. Почему задание очереди может выполниться дважды?
 
-**Middleware** — фильтр, через который запрос проходит до контроллера. Он может сделать одно из двух:
+Worker резервирует задание, выполняет его и подтверждает обработку. Если процесс остановился после внешнего эффекта, но до подтверждения, очередь может выдать задание повторно. Проектируй обработчик в расчёте на повторную доставку.
 
-1. пропустить дальше: `return $next($request);`
-2. остановить и сразу ответить.
+Для Redis или database `retry_after` определяет, когда зависшее зарезервированное задание снова станет доступно. Worker timeout должен быть короче с запасом. Например, HTTP timeout 10 секунд, лимит задания 45 секунд и retry_after 75 секунд, если все попытки HTTP укладываются в общий бюджет. У SQS аналогичную роль играет visibility timeout.
 
-```php
-public function handle(Request $request, Closure $next)
-{
-    if (! $request->user()) {
-        return redirect('/login');   // стоп
-    }
+`tries` ограничивает попытки, `backoff` задаёт задержки. Повторяй временные сбои, отделяй постоянные ошибки. Следи за возрастом старейшего задания и failed jobs. Перед ручным повтором выясни, какой эффект уже произошёл.
 
-    return $next($request);          // дальше
-}
-```
+[queues](https://laravel.com/docs/13.x/queues)
 
-Это упрощённая версия встроенного `auth`: писать его самому не нужно.
+**Interview answer**
 
-> [!question] Как ответить на собеседовании
-> 
-> **Что такое middleware и где применяется?**
-> 
-> Слой между запросом и контроллером для общих задач: вход пользователя, защита от CSRF, ограничение частоты запросов, язык.
+A worker can crash after performing a side effect but before acknowledging the job. I assume redelivery, make the handler idempotent and set the worker timeout below the reservation timeout. I monitor queue age as well as failures because a growing backlog can hide behind a low error rate.
 
-**CSRF** — атака, когда чужой сайт отправляет запрос от имени вошедшего пользователя. Защита: секретный токен в форме (`@csrf`), которого чужой сайт не знает.
+## 19. Чем отличаются ShouldBeUnique, WithoutOverlapping и идемпотентность?
 
----
+`ShouldBeUnique` пытается получить блокировку при постановке задания по его идентификатору уникальности. `ShouldBeUniqueUntilProcessing` освобождает её перед обработкой. Для распределённого запуска нужен общий cache store с поддержкой блокировок.
 
-## Шаг 5. Проверка данных
+Job middleware `WithoutOverlapping` ограничивает одновременное выполнение по ключу. Два задания всё ещё могут пройти одно за другим. Возврат задания в очередь расходует попытки. Срок блокировки должен учитывать нормальную длительность задачи и восстановление после падения.
 
-### Теория и определения
+Идемпотентность — свойство результата. Для выставления счёта можно закрепить уникальность по order_id, а во внешний сервис отправлять стабильный ключ операции. Локальная отметка «выполнено» после HTTP-запроса оставляет окно для сбоя.
 
-**Валидация** — проверка входных данных до их использования. Отвечает за формат и допустимость значений. В Laravel работает через Validator и Form Request. Нужна для целостности данных и безопасности.
+[queues](https://laravel.com/docs/13.x/queues)
 
-**Form Request** — класс запроса с правилами и проверкой прав. Запускается контейнером до метода контроллера.
+**Interview answer**
 
-### Как это работает
+A unique job limits duplicate dispatches. WithoutOverlapping serializes execution for a shared key. Neither guarantees a single business effect after a crash. I enforce that separately using a database constraint or a stable idempotency key accepted by the external provider.
 
-### Проблема
+## 20. Как связать транзакцию и очередь без потери события?
 
-Пользователь может прислать пустое название или текст на мегабайт.
+Если отправить Job внутри открытой транзакции, быстрый worker может не увидеть новую запись. `ProcessOrder::dispatch($id)->afterCommit()` откладывает отправку до commit. При rollback отложенная отправка отменяется. Похожее поведение можно включить через `after_commit` подключения очереди.
 
-### Решение
+Остаётся окно между успешным commit и отправкой сообщения брокеру. Если процесс упал в этот момент, заказ сохранён, но сообщение потеряно. Для критичной доставки применяют Transactional Outbox.
 
-**Form Request** — отдельный класс с правилами.
+1. В одной транзакции записать заказ и строку outbox с уникальным event ID.
+2. Отдельным процессом публиковать неотправленные события и отмечать успешные.
+3. На стороне получателя учитывать уже обработанные event ID.
 
-```bash
-php artisan make:request StoreTaskRequest
-```
+Сбой между публикацией и отметкой создаёт дубль. Нужны повторная обработка, мониторинг старых строк и политика очистки. Для некритичного письма эта сложность может оказаться избыточной.
 
-```php
-class StoreTaskRequest extends FormRequest
-{
-    public function authorize(): bool
-    {
-        return true;   // здесь решают, можно ли этому пользователю
-    }
+[queues](https://laravel.com/docs/13.x/queues)
 
-    public function rules(): array
-    {
-        return ['title' => ['required', 'string', 'max:255']];
-    }
-}
-```
+**Interview answer**
 
-Что происходит автоматически: если правило нарушено, **контроллер не запускается**. Браузер получит возврат на форму с ошибками, а API — код 422.
+After-commit dispatch prevents a worker from reading uncommitted data. It still leaves a crash window between the database commit and broker publication. For critical events I write an outbox record in the same transaction, publish it separately and deduplicate deliveries on the consumer side.
 
-> [!question] Как ответить на собеседовании
-> 
-> **Зачем выносить валидацию в Form Request?**
-> 
-> Контроллер остаётся коротким, правила лежат в одном месте и их можно переиспользовать.
+# Эксплуатация и тесты
 
----
+## 21. Как кешировать данные и избежать cache stampede?
 
-## Шаг 6. Контроллер: собираем всё вместе
+При cache-aside приложение читает кеш, при промахе обращается к источнику и сохраняет результат с TTL. В Laravel это удобно выразить через `Cache::remember()`. В ключ включай все измерения, меняющие результат, например tenant, язык, версию и фильтры. Персональные результаты требуют корректной изоляции.
 
-### Теория и определения
+Если популярный ключ истёк, множество запросов могут одновременно начать вычисление. Для дорогого пересчёта возьми `Cache::lock()` и повторно проверь кеш после получения блокировки. Если допустимы слегка устаревшие данные, `Cache::flexible('stats', [30, 120], $callback)` отдаёт свежий результат первые 30 секунд, затем до возраста 120 секунд может вернуть старый и отложить обновление.
 
-**Контроллер** — класс, объединяющий обработку запросов. Отвечает за то, чтобы получить проверенные данные, вызвать логику и вернуть ответ. Работает с Request, моделями, сервисами и views.
+Инвалидируй после commit. Даже тогда читатель со старым снимком может позже записать устаревшее значение. Когда это критично, используй версионный ключ или читай из основного хранилища. Сначала определи допустимый возраст данных.
 
-**Request и Response** — объектные представления HTTP-запроса и ответа. Основаны на Symfony HttpFoundation.
+[cache](https://laravel.com/docs/13.x/cache)
 
-### Как это работает
+**Interview answer**
 
-```php
-class TaskController extends Controller
-{
-    public function store(StoreTaskRequest $request)
-    {
-        $request->user()->tasks()->create($request->validated());
+I define the acceptable staleness before choosing a cache policy. For expensive keys I use a shared lock with a second lookup, or stale-while-revalidate when stale data is acceptable. I include tenant and visibility context in cache keys and invalidate after commit.
 
-        return to_route('tasks.index');
-    }
-}
-```
+## 22. Как делать устойчивые вызовы внешнего API?
 
-По шагам:
+У Laravel HTTP Client обычный ответ 4xx или 5xx по умолчанию не вызывает исключение. Проверяй `failed()` или вызывай `throw()`. Сетевой сбой может привести к ConnectionException без HTTP-ответа. Задавай `connectTimeout()` и `timeout()` с учётом общего времени операции.
 
-1. Laravel видит тип `StoreTaskRequest` и сначала проверяет данные.
-2. `$request->user()` — кто отправил.
-3. `->tasks()->create(...)` — создать задачу этого пользователя, `user_id` подставится сам.
-4. `validated()` — только проверенные поля.
-5. `to_route` — перенаправить на список, чтобы обновление страницы не создало задачу второй раз. Маршрут `tasks.index` объявляют отдельно.
+Timeout после POST означает неизвестный результат. Провайдер мог принять операцию, а ответ потерялся. Перед повтором используй тот же ключ идемпотентности либо запроси состояние операции. Для временных ошибок применяй ограниченные повторы с растущей задержкой и случайным разбросом. Учитывай Retry-After при 429.
 
-Чтобы `tasks()` работал, в модели `User` описывают связь «у пользователя много задач»:
+Три попытки HTTP внутри каждой из пяти попыток Job дают до 15 обращений. Ограничивай общий бюджет и передавай correlation ID. Не логируй токены и полные чувствительные payload.
 
-```php
-public function tasks(): HasMany
-{
-    return $this->hasMany(Task::class);
-}
-```
+[http-client](https://laravel.com/docs/13.x/http-client)
 
----
+**Interview answer**
 
-## Шаг 7. Service Container: кто создаёт объекты
+I distinguish HTTP error responses from transport failures and set explicit connection and request timeouts. A timeout after a write leaves the outcome unknown. I retry only when the operation is safe to repeat and account for retries at both the HTTP and queue layers.
 
-### Теория и определения
+## 23. Как запускать Scheduler и Octane на нескольких серверах?
 
-**Service Container** — объект, управляющий созданием классов и их зависимостей. Отвечает за привязки и разрешение зависимостей. Работает с Reflection и провайдерами. Создан для слабой связанности и удобного тестирования.
+Scheduler обычно запускают через `schedule:run` каждую минуту. `onOneServer()` выбирает один сервер для конкретного планового запуска. `withoutOverlapping()` предотвращает наложение нового запуска на предыдущий. Для общей координации нужен поддерживаемый общий кеш. Для нескольких вариантов одной задачи задай разные имена.
 
-**Dependency Injection** — приём, при котором класс получает зависимости снаружи, а не создаёт сам.
+Если расписание лишь ставит Job в очередь, блокировка планировщика заканчивается после постановки. Защиту самой фоновой работы реализуют отдельно. Для ежедневного отчёта полезно закрепить уникальность по организации и отчётной дате. Учитывай часовой пояс и переходы летнего времени.
 
-**Inversion of Control** — принцип, по которому созданием объектов и ходом выполнения управляет фреймворк.
+Octane держит загруженное приложение в памяти. Статические массивы могут расти между запросами, а сохранённый Request — устареть. Передавай актуальный контекст в метод. Контролируй память процесса и обновляй workers при деплое.
 
-**Интерфейс** — контракт, описывающий методы без реализации. Позволяет менять реализацию, не меняя использующий код.
+[scheduling](https://laravel.com/docs/13.x/scheduling) · [octane](https://laravel.com/docs/13.x/octane)
 
-**Service Provider** — класс начальной настройки приложения. Отвечает за регистрацию сервисов в контейнере и их запуск.
+**Interview answer**
 
-### Как это работает
+I use onOneServer to elect a scheduler instance and withoutOverlapping to prevent overlapping scheduled runs. If the task only dispatches a job, I protect the job separately. With Octane I also review static state and long-lived services for cross-request leaks.
 
-Это самая частая тема, которую понимают «частично». Разберём медленно.
+## 24. Какие тесты действительно проверяют гарантии приложения?
 
-### Проблема
+Unit-тест удобен для чистого правила без загрузки Laravel. Feature-тест загружает приложение и может проверить маршрут, middleware, Policy, БД и HTTP-ответ вместе. `RefreshDatabase` помогает изолировать данные. Для блокировок и специфичного SQL используй ту же СУБД, что в production, и отдельные подключения или процессы.
 
-После создания задачи нужно уведомить команду. Напишем так:
+`Queue::fake()` позволяет проверить факт постановки, но обработчик не запускается. Отдельно исполни Job дважды и проверь конечное состояние. `Http::fake()` имитирует ответы провайдера, `Http::preventStrayRequests()` ловит непредусмотренный сетевой вызов.
 
-```php
-$notifier = new SlackNotifier('секретный-токен');
-```
+Для операции оплаты проверь четыре исхода — успех, повтор с тем же ключом, timeout с неизвестным результатом и отказ в доступе. Проверяй и отсутствие побочных эффектов после отказа. Последовательные повторы проверяют идемпотентность, но сами по себе не воспроизводят гонку.
 
-Что плохо: контроллер знает про Slack и токен. Чтобы перейти на email или проверить код в тесте без настоящего Slack, придётся переписывать контроллер.
+[http-tests](https://laravel.com/docs/13.x/http-tests) · [mocking](https://laravel.com/docs/13.x/mocking)
 
-### Шаг 7.1. Просим, а не создаём
+**Interview answer**
 
-```php
-public function __construct(private Notifier $notifier) {}
-```
+I choose tests based on the guarantee I need. A queue fake proves dispatch, so I test the handler separately, including repeated execution. For locking behavior I use independent connections against the production database engine and assert the final state, not just the HTTP response.
 
-Это **Dependency Injection**: класс говорит «мне нужен уведомитель», а кто-то снаружи его даёт. `Notifier` — **интерфейс**, то есть список того, что объект умеет, без реализации.
+## 25. Как выпускать изменения без простоя и диагностировать регрессии?
 
-### Шаг 7.2. Кто даёт
+При постепенном деплое старый и новый код работают одновременно. Используй expand–migrate–contract. Сначала добавь совместимое поле. Затем выпусти код, который поддерживает старый формат и заполняет новый. Перенеси исторические данные порциями, проверь расхождения и переключи чтение. Удаляй старое поле только после вывода старых процессов и обработки старых заданий.
 
-**Service Container** — «фабрика» Laravel. Обычные классы он создаёт сам. Для интерфейса ему надо один раз объяснить, что выдавать:
+Проверь, какие блокировки возьмёт DDL на целевой СУБД. Обратная миграция не восстановит потерянные данные автоматически. Иногда безопаснее откатить код, оставив расширенную схему. После `config:cache` обращайся к настройкам через `config()`, а `env()` оставляй в конфигурационных файлах.
 
-```php
-// app/Providers/AppServiceProvider.php, метод register()
-$this->app->bind(Notifier::class, fn () =>
-    new SlackNotifier(config('services.slack.token')));
-```
+Обнови долгоживущие процессы, включая queue workers и Octane. Сравни до и после релиза долю 5xx, p95 времени ответа, время SQL и возраст очереди. p95 в 800 мс означает, что примерно 95% наблюдений уложились в 800 мс. Разбей метрики по маршрутам и версиям, чтобы среднее не скрыло локальную деградацию.
 
-Теперь, чтобы перейти на email, меняется одна строка.
+[deployment](https://laravel.com/docs/13.x/deployment) · [migrations](https://laravel.com/docs/13.x/migrations)
 
-**Service Provider** — место, где пишут такие инструкции при запуске приложения.
+**Interview answer**
 
-- `bind` — новый объект при каждом запросе к контейнеру;
-- `singleton` — один объект на всех.
-
-> [!question] Как ответить на собеседовании
-> 
-> **Что такое Service Container?**
-> 
-> Объект Laravel, который создаёт классы и подставляет им зависимости. Благодаря этому код зависит от интерфейсов, реализацию легко заменить и подменить в тестах.
-
----
-
-# Часть 2. Данные
-
-## Шаг 8. Связи между таблицами
-
-### Теория и определения
-
-**Реляционная база данных** — хранит данные в таблицах, связанных ключами, и управляется языком SQL.
-
-**Связи Eloquent** — описание отношений между моделями. Отвечают за получение связанных данных. Работают через внешние ключи и pivot-таблицы.
-
-### Как это работает
-
-### Проблема
-
-Задача принадлежит проекту, у проекта много задач и участников. Это надо выразить в коде.
-
-### Решение
-
-**Связь** — метод модели, который объясняет, как таблицы соединены.
-
-|Связь|Смысл|Где лежит ключ|
-|---|---|---|
-|`hasMany`|у проекта много задач|`tasks.project_id`|
-|`belongsTo`|задача принадлежит проекту|`tasks.project_id`|
-|`belongsToMany`|участники и проекты|отдельная pivot-таблица `project_user`|
-
-```php
-class Project extends Model
-{
-    public function tasks(): HasMany { return $this->hasMany(Task::class); }
-
-    public function members(): BelongsToMany { return $this->belongsToMany(User::class); }
-}
-
-$project->tasks;                 // готовые задачи
-$project->tasks()->where('status', 'done')->get();  // запрос с условием
-$project->members()->attach($userId);   // добавить участника
-```
-
-> [!question] Как ответить на собеседовании
-> 
-> **Разница между `$project->tasks` и `$project->tasks()`?**
-> 
-> Первое — уже загруженная коллекция. Второе — построитель запроса, к которому можно добавить условия.
-
----
-
-## Шаг 9. Проблема N+1
-
-### Теория и определения
-
-**Eager loading** — предварительная загрузка связей пакетом. Отвечает за сокращение числа запросов.
-
-**Lazy loading** — загрузка связи в момент первого обращения. Удобна для одной записи, опасна в цикле.
-
-### Как это работает
-
-### Проблема
-
-```php
-foreach (Task::all() as $task) {
-    echo $task->project->name;   // новый запрос на каждой задаче
-}
-```
-
-100 задач = 1 запрос за задачами + 100 за проектами.
-
-### Решение
-
-**Eager loading** — загрузить связь заранее.
-
-```php
-$tasks = Task::with('project')->get();   // всего 2 запроса
-```
-
-Второй запрос берёт сразу все нужные проекты: `WHERE id IN (...)`. Во время разработки проблему ловят так: `Model::preventLazyLoading()`.
-
-> [!question] Как ответить на собеседовании
-> 
-> **Что такое N+1?**
-> 
-> Один запрос за списком и ещё по одному на каждую запись. Решается через `with()`.
-
----
-
-## Шаг 10. Запросы, scopes и большие объёмы
-
-### Теория и определения
-
-**SQL** — декларативный язык запросов к реляционной базе: выборка, изменение, объединение таблиц.
-
-**Query Builder** — конструктор SQL-запросов на PHP. Отвечает за построение запросов с безопасной подстановкой значений. Работает поверх PDO, на нём построен Eloquent.
-
-**Коллекция** — объектная обёртка над массивом с методами преобразования данных в памяти.
-
-### Как это работает
-
-```php
-Task::where('status', 'open')->latest()->paginate(20);
-```
-
-`paginate` отдаёт по 20 записей, а не всю таблицу.
-
-**Scope** — условие с именем, чтобы не повторять его.
-
-```php
-#[Scope]
-protected function open(Builder $query): void { $query->where('status', 'open'); }
-
-Task::open()->count();
-```
-
-Если записей сотни тысяч, их обрабатывают порциями:
-
-```php
-Task::open()->chunkById(500, function ($tasks) { /* обработка */ });
-```
-
-**Query Builder** (`DB::table('tasks')`) — запросы без моделей: быстрее, подходит для отчётов. События модели при этом не срабатывают.
-
-**Коллекция** — объект-список с методами `filter`, `map`, `sum`. Считать лучше в базе: `Task::count()`, а не `Task::all()->count()`.
-
----
-
-## Шаг 11. Индексы
-
-### Теория и определения
-
-**Индекс** — дополнительная структура базы для быстрого поиска. Ускоряет фильтрацию и сортировку, замедляет запись и занимает место.
-
-### Как это работает
-
-### Проблема
-
-Без индекса база просматривает всю таблицу.
-
-### Решение
-
-**Индекс** — отсортированная структура для быстрого поиска, как правило B-дерево.
-
-```php
-$table->index(['user_id', 'status']);
-```
-
-Составной индекс работает слева направо: для `user_id` и для пары, но не для одного `status`. Цена: запись становится медленнее. Проверяют запрос командой `EXPLAIN`.
-
----
-
-## Шаг 12. Транзакции и гонки
-
-### Теория и определения
-
-**Транзакция** — группа операций, выполняемая целиком или отменяемая. Отвечает за согласованность данных. Работает на уровне СУБД, в Laravel через DB::transaction.
-
-**Блокировка** — механизм, не дающий другим изменять строку до конца транзакции.
-
-**Идемпотентность** — свойство операции давать тот же результат при повторном выполнении.
-
-### Как это работает
-
-### Проблема
-
-Нужно списать часы из бюджета проекта и создать запись времени. Если второе действие упадёт, данные разойдутся.
-
-### Решение
-
-**Транзакция** — все действия выполняются вместе или никак.
-
-```php
-DB::transaction(function () use ($projectId, $hours) {
-    $project = Project::whereKey($projectId)->lockForUpdate()->first();
-
-    throw_if($project->budget < $hours, NotEnoughBudget::class);
-
-    $project->decrement('budget', $hours);
-    $project->timeLogs()->create(['hours' => $hours]);
-});
-```
-
-**Гонка** — два запроса одновременно читают бюджет и оба списывают. `lockForUpdate()` заставляет второй подождать.
-
-**ACID:** атомарность, согласованность, изоляция, долговечность.
-
-> [!question] Как ответить на собеседовании
-> 
-> **Как защититься от двойного списания?**
-> 
-> Транзакция с блокировкой строки, уникальный индекс и ключ идемпотентности, чтобы повторный запрос не выполнил операцию снова.
-
----
-
-# Часть 3. Пользователи, страницы и API
-
-## Шаг 13. Аутентификация: кто пришёл
-
-### Теория и определения
-
-**Аутентификация** — проверка личности пользователя. В Laravel работает через guards (как определить) и providers (где найти).
-
-**Хэширование** — необратимое преобразование пароля. Нужно, чтобы не хранить сами пароли.
-
-### Как это работает
-
-```php
-if (Auth::attempt(['email' => $email, 'password' => $password])) {
-    $request->session()->regenerate();
-}
-```
-
-1. Laravel находит пользователя по email.
-2. Сравнивает пароль с **хэшем** (необратимое преобразование, bcrypt или Argon2).
-3. Записывает id в **сессию** — данные на сервере; браузер хранит только её номер в cookie.
-
-`regenerate()` меняет номер сессии и защищает от его подмены. Готовые страницы входа дают **starter kits**.
-
----
-
-## Шаг 14. Авторизация: что ему можно
-
-### Теория и определения
-
-**Авторизация** — проверка прав на действие. В Laravel отвечают Gates и Policies, работающие с текущим пользователем и моделью.
-
-### Как это работает
-
-### Проблема
-
-Вошедший пользователь меняет id в адресе и открывает чужую задачу. Это уязвимость **IDOR**.
-
-### Решение
-
-**Policy** — класс с правилами доступа к модели. **Gate** — отдельное правило без модели.
-
-```php
-class TaskPolicy
-{
-    public function update(User $user, Task $task): bool
-    {
-        return $task->user_id === $user->id;
-    }
-}
-
-Gate::authorize('update', $task);   // иначе 403
-```
-
-> [!question] Как ответить на собеседовании
-> 
-> **Аутентификация и авторизация?**
-> 
-> Первая проверяет, кто вы (401). Вторая — что вам разрешено (403).
-
----
-
-## Шаг 15. Blade: страницы
-
-### Теория и определения
-
-**Blade** — шаблонизатор Laravel. Отвечает за формирование HTML. Компилируется в PHP и поддерживает компоненты.
-
-**Livewire** — библиотека для интерактивных интерфейсов на PHP. Работает с Blade и отправляет запросы на сервер при действиях.
-
-**Inertia** — связующий слой между Laravel и Vue или React. Позволяет делать одностраничный интерфейс без отдельного REST API.
-
-**Vite** — инструмент сборки фронтенда: JavaScript и CSS.
-
-### Как это работает
-
-**Blade** — шаблонизатор Laravel, превращается в обычный PHP.
-
-```php
-return view('tasks.index', ['tasks' => $request->user()->tasks()->paginate()]);
-```
-
-```blade
-@foreach ($tasks as $task)
-    <li>{{ $task->title }}</li>
-@endforeach
-```
-
-`{{ }}` экранирует вывод и защищает от **XSS** (внедрения чужого JavaScript). `{!! !!}` не экранирует.
-
-Интерактив: **Livewire** (компоненты на PHP, обновляются запросами к серверу), **Inertia** (Vue или React без отдельного API). **Vite** собирает CSS и JavaScript.
-
----
-
-## Шаг 16. API и токены
-
-### Теория и определения
-
-**API** — программный интерфейс, через который одни программы обращаются к другим.
-
-**REST** — архитектурный стиль API: ресурсы с адресами, стандартные HTTP-методы, запросы без состояния. Обычно работает с JSON.
-
-**JSON** — текстовый формат обмена данными из пар «ключ — значение» и списков.
-
-**Sanctum** — пакет Laravel для аутентификации SPA и мобильных приложений.
-
-**OAuth2** — стандарт делегированного доступа: приложение получает права без пароля пользователя. В Laravel его реализует Passport.
-
-### Как это работает
-
-### Проблема
-
-Мобильному приложению нужны данные, а не HTML.
-
-### Решение
-
-**REST API** отдаёт JSON; действие задаётся HTTP-методом, объект — адресом. **API Resource** определяет, какие поля отдать.
-
-```php
-class TaskResource extends JsonResource
-{
-    public function toArray(Request $request): array
-    {
-        return ['id' => $this->id, 'title' => $this->title];
-    }
-}
-
-// routes/api.php (подключается: php artisan install:api)
-Route::middleware('auth:sanctum')->get('/tasks', fn (Request $r) =>
-    TaskResource::collection($r->user()->tasks()->paginate()));
-```
-
-- **Sanctum** — cookie-сессия для своего SPA и токены для мобильных приложений.
-- **Passport** — сервер **OAuth2**: сторонние приложения получают ограниченный доступ без пароля пользователя.
-- **JWT** — подписанный токен с данными внутри; его трудно отозвать до окончания срока.
-
-Коды: 200, 201 создано, 401, 403, 404, 422 ошибка проверки, 429 слишком много запросов.
-
----
-
-# Часть 4. Фоновая работа и скорость
-
-## Шаг 17. Очереди
-
-### Теория и определения
-
-**Очередь** — механизм отложенного выполнения. Отвечает за фоновые задачи и повторы. Работает с Redis, базой или Amazon SQS и процессами worker.
-
-**Redis** — хранилище «ключ — значение» в оперативной памяти. Используется для кэша, очередей, сессий и блокировок.
-
-**Supervisor** — программа Linux, следящая за процессами и перезапускающая их.
-
-**Horizon** — пакет для наблюдения и настройки очередей на Redis.
-
-### Как это работает
-
-### Проблема
-
-Письмо отправляется 3 секунды, и пользователь всё это время ждёт.
-
-### Решение
-
-**Job** кладут в **очередь**, отдельный процесс (**worker**) выполняет его позже.
-
-```php
-class SendTaskEmail implements ShouldQueue
-{
-    use Queueable;
-
-    public $tries = 3;
-
-    public function __construct(public Task $task) {}
-
-    public function handle(): void { /* отправка */ }
-}
-
-SendTaskEmail::dispatch($task);
-```
-
-```bash
-php artisan queue:work
-```
-
-- Очередь хранят в базе или **Redis** (быстрое хранилище «ключ-значение» в памяти).
-- Job может выполниться повторно, поэтому должен быть **идемпотентным**: повтор не портит результат.
-- После деплоя нужен `queue:restart`, иначе worker работает со старым кодом.
-- **Supervisor** перезапускает упавшие процессы, **Horizon** показывает очереди Redis.
-
-> [!question] Как ответить на собеседовании
-> 
-> **Зачем очереди?**
-> 
-> Чтобы не заставлять пользователя ждать долгую работу и повторять её при сбое.
-
----
-
-## Шаг 18. События
-
-### Теория и определения
-
-**Событие и слушатель** — событие сообщает о случившемся, слушатель реагирует. Создано для слабой связи между частями приложения.
-
-**WebSocket** — протокол постоянного двустороннего соединения. В Laravel сервером служит Reverb, клиентом Laravel Echo.
-
-### Как это работает
-
-После создания задачи надо отправить письмо, записать историю, обновить статистику. Чтобы не складывать всё в контроллер, объявляют **событие**, а реакции делают **слушателями**.
-
-```php
-TaskCreated::dispatch($task);      // что произошло
-
-class UpdateStats implements ShouldQueue
-{
-    public function handle(TaskCreated $event): void { /* реакция */ }
-}
-```
-
-**Observer** реагирует на изменения модели (`created`, `updated`). При массовом `update()` он не срабатывает.
-
-**Broadcasting** передаёт событие в браузер по **WebSocket** (постоянное соединение в обе стороны), например через сервер **Reverb**.
-
----
-
-## Шаг 19. Уведомления и расписание
-
-### Теория и определения
-
-**Notification** — класс сообщения пользователю. Работает с каналами: почта, база, Slack. Может отправляться через очередь.
-
-**Планировщик** — инструмент запуска задач по расписанию, описанному в коде. Работает вместе с cron.
-
-**SMTP** — протокол отправки электронной почты.
-
-### Как это работает
-
-**Notification** — одно сообщение в разные каналы: почта, база, Slack. **Mailable** — отдельное письмо.
-
-```php
-$user->notify(new TaskAssigned($task));
-```
-
-**Scheduler** запускает задачи по времени:
-
-```php
-// routes/console.php
-Schedule::command('reports:daily')->dailyAt('08:00')->withoutOverlapping();
-```
-
-На сервере нужна одна запись **cron** (планировщик ОС): `* * * * * php artisan schedule:run`. Свои команды создают через `make:command`.
-
----
-
-## Шаг 20. Кэш
-
-### Теория и определения
-
-**Кэш** — быстрое временное хранилище результатов. Отвечает за снижение нагрузки и ускорение ответа. Работает с Redis, Memcached, базой или файлами.
-
-**TTL** — время жизни записи, после которого она считается устаревшей.
-
-### Как это работает
-
-### Проблема
-
-Тяжёлая статистика считается при каждом открытии страницы.
-
-### Решение
-
-**Кэш** — сохранить результат и отдавать готовый.
-
-```php
-$stats = Cache::remember("project:{$project->id}:stats", 600,
-    fn () => $project->timeLogs()->sum('hours'));
-
-Cache::forget("project:{$project->id}:stats");  // когда данные изменились
-```
-
-Главная трудность — **инвалидация**: вовремя удалить устаревшее. **Cache stampede**: ключ истёк и много запросов разом пошли в базу; помогают блокировка `Cache::lock` или `Cache::flexible`.
-
----
-
-## Шаг 21. Файлы и внешние сервисы
-
-### Теория и определения
-
-**Storage** — файловая абстракция Laravel. Работает поверх библиотеки Flysystem с локальным диском и S3.
-
-**S3** — объектное хранилище файлов в облаке.
-
-**HTTP-клиент Laravel** — обёртка над Guzzle для запросов к внешним API: таймауты, повторы, тестовые подмены.
-
-### Как это работает
-
-```php
-$path = $request->file('doc')->store('docs', 's3');
-
-$response = Http::timeout(5)->retry(3, 200)->get('https://api.example.com/users')->throw();
-```
-
-**Storage** даёт одинаковые методы для локального диска и **S3** (облачное хранилище файлов). У внешних запросов всегда задают таймаут, а повторяют только безопасные для повтора операции.
-
----
-
-# Часть 5. Уровень Senior
-
-## Шаг 22. Фасады и конфигурация
-
-### Теория и определения
-
-**Фасад** — статический интерфейс к объекту из контейнера. Даёт короткую запись и возможность подмены в тестах.
-
-**Переменные окружения** — настройки вне кода, разные для локальной машины и сервера.
-
-### Как это работает
-
-**Фасад** (`Cache::`, `Auth::`) выглядит как статический вызов, но берёт объект из контейнера, поэтому его можно подменить в тесте.
-
-**Конфигурация:** секреты лежат в `.env`, код читает их через `config()`. `env()` вызывают только в папке `config/`: после `config:cache` в других местах он вернёт `null`.
-
-Провайдер имеет два метода: `register()` — только привязки в контейнер, `boot()` — настройка, когда всё уже зарегистрировано.
-
----
-
-## Шаг 23. Ошибки и логи
-
-### Теория и определения
-
-**Исключение** — объект, сообщающий об ошибке и прерывающий обычный ход выполнения.
-
-**Логирование** — запись событий приложения для диагностики. Laravel использует библиотеку Monolog и каналы.
-
-### Как это работает
-
-Ожидаемую ситуацию оформляют своим исключением и превращают в понятный ответ (настройка в `bootstrap/app.php`).
-
-```php
-Log::error('Payment failed', ['project_id' => $project->id]);
-```
-
-На продакшене `APP_DEBUG=false`, чтобы не показывать код и секреты. Ошибки собирают сервисы вроде **Sentry** или **Flare**.
-
----
-
-## Шаг 24. Безопасность
-
-### Теория и определения
-
-**Веб-безопасность** — защита данных и действий пользователей. Основные правила: не доверять вводу, проверять права на сервере, не раскрывать секреты.
-
-### Как это работает
-
-|Атака|Что происходит|Защита|
-|---|---|---|
-|SQL-инъекция|ввод становится частью запроса|Eloquent, параметры `?`|
-|XSS|чужой скрипт на странице|`{{ }}`|
-|CSRF|запрос от вашего имени с чужого сайта|`@csrf`|
-|Mass assignment|запись лишних полей|`$fillable`, `validated()`|
-|IDOR|доступ к чужой записи по id|Policy|
-|Подбор пароля|тысячи попыток|`throttle`|
-
----
-
-## Шаг 25. Производительность
-
-### Теория и определения
-
-**Производительность** — скорость ответа и число запросов, которое система выдерживает. Сначала измеряют, потом оптимизируют.
-
-**Octane** — пакет, держащий приложение в памяти между запросами. Работает с FrankenPHP, Swoole или RoadRunner.
-
-**Горизонтальное масштабирование** — добавление серверов. Требует, чтобы приложение не хранило состояние на одном из них.
-
-### Как это работает
-
-1. Измерить: **Telescope** (разбор запросов при разработке), **Pulse** (метрики на сервере).
-2. Убрать N+1, добавить индексы и пагинацию.
-3. Долгое вынести в очередь, частое — в кэш.
-4. На деплое: `php artisan optimize`. **OPcache** хранит скомпилированный PHP.
-5. **Octane** держит приложение в памяти. Осторожно: данные в singleton и static переживают запрос.
-6. Несколько серверов: сессии и кэш в Redis, файлы в S3; чтение можно отдать репликам (копиям базы).
-
----
-
-## Шаг 26. Тесты
-
-### Теория и определения
-
-**Автоматический тест** — код, проверяющий поведение программы. Защищает от повторного появления ошибок.
-
-**PHPUnit и Pest** — PHPUnit это базовый инструмент тестирования PHP, Pest построен на нём и даёт краткий синтаксис.
-
-### Как это работает
-
-**Feature-тест** проверяет запрос целиком, **unit-тест** — отдельный класс. Пишут на **Pest** или **PHPUnit**.
-
-```php
-uses(RefreshDatabase::class);
-
-it('создаёт задачу', function () {
-    $this->actingAs(User::factory()->create())
-        ->post('/tasks', ['title' => 'API'])
-        ->assertRedirect();
-
-    $this->assertDatabaseHas('tasks', ['title' => 'API']);
-});
-```
-
-**Фабрика** создаёт тестовые записи. `Queue::fake()`, `Mail::fake()`, `Http::fake()` не дают тесту делать настоящие действия.
-
----
-
-## Шаг 27. Деплой
-
-### Теория и определения
-
-**Деплой** — доставка новой версии приложения на сервер и её запуск.
-
-**Docker** — платформа контейнеризации: приложение и окружение упаковываются в образ и одинаково запускаются везде.
-
-**CI/CD** — автоматизация проверки и доставки кода.
-
-### Как это работает
-
-```bash
-composer install --no-dev --optimize-autoloader
-npm ci && npm run build
-php artisan migrate --force
-php artisan optimize
-php artisan queue:restart
-```
-
-**Composer** — менеджер PHP-пакетов. **Docker** запускает приложение в одинаковых контейнерах. **CI/CD** — автоматические проверки и доставка на сервер. Опасные изменения схемы делают в несколько релизов: добавить новое → перенести данные → удалить старое.
-
----
-
-## Шаг 28. Архитектура
-
-### Теория и определения
-
-**Архитектура приложения** — распределение ответственности между частями и правила их взаимодействия.
-
-**SOLID** — пять принципов объектного проектирования для поддерживаемого кода.
-
-**Service и Action** — обычные классы для бизнес-логики: Service объединяет операции, Action выполняет один сценарий.
-
-### Как это работает
-
-Когда контроллер разрастается, сценарий выносят в **Action** или **Service**.
-
-```php
-final class CreateTask
-{
-    public function handle(User $user, array $data): Task
-    {
-        return $user->tasks()->create($data);
-    }
-}
-```
-
-**SOLID:** одна ответственность; расширять без переписывания; наследник не ломает поведение родителя; маленькие интерфейсы; зависеть от абстракций.
-
-- **Repository** поверх Eloquent нужен не всегда: часто это лишний слой.
-- **Модульный монолит** — одно приложение с чёткими модулями.
-- **Микросервисы** — отдельные сервисы; дают независимость, но добавляют сеть и проблемы согласованности.
-
-> [!question] Как ответить на собеседовании
-> 
-> **Где хранить бизнес-логику?**
-> 
-> Не в контроллере: в Action или Service. Модель отвечает за данные и связи.
-
----
-
-## Шаг 29. Задачи на проектирование
-
-### Теория и определения
-
-**Проектирование системы** — выбор компонентов под требования: нагрузку, объём данных, надёжность и стоимость.
-
-**Webhook** — HTTP-запрос, который внешний сервис сам отправляет при событии.
-
-### Как это работает
-
-Порядок ответа: уточнить требования → оценить нагрузку → простое решение → узкие места → отказы → компромиссы.
-
-**Отчёт по миллионам записей.** Job в очереди, чтение порциями, подсчёт в базе, файл в S3, уведомление со ссылкой.
-
-**Много webhooks** (запросов от внешнего сервиса о событиях). Проверить подпись, сохранить, быстро ответить, обработать в очереди, отсеять повторы по id.
-
----
-
-## Итог: весь путь запроса
-
-Это ответ на вопрос «что происходит при запросе в Laravel»:
-
-1. Запрос приходит в `public/index.php`.
-2. Создаётся приложение (оно же контейнер), провайдеры регистрируют сервисы.
-3. Запрос проходит middleware.
-4. Router находит маршрут.
-5. Контейнер создаёт контроллер с зависимостями.
-6. Form Request проверяет права и данные.
-7. Контроллер работает через модель с базой.
-8. Ответ идёт обратно через middleware в браузер.
+I deploy backward-compatible schema changes first, backfill in batches and switch reads only after verification. I remove old columns once old workers and queued payloads are gone. During rollout I compare tail latency, errors and queue age by release, with a rollback plan that keeps the schema compatible.
