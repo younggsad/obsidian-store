@@ -1,3 +1,6 @@
+---
+custom-width: 80
+---
 # От запроса до ответа
 
 Возьмём начало фразы «The capital of France is».
