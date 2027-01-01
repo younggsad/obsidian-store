@@ -1164,8 +1164,6 @@ Because product prices can change over time, but an order must preserve the pric
 
 Либо все операции успешно завершаются, либо изменения отменяются. Классический пример — перевод денег между счетами.
 
-A transaction is a sequence of database operations treated as one logical unit of work.
-
 Either all operations succeed, or the changes are rolled back. A common example is transferring money between two bank accounts.
 
 ## Transaction commands
