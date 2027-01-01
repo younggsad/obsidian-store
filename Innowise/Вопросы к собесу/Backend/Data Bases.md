@@ -1544,7 +1544,6 @@ Reading the same row multiple times within a transaction returns consistent data
 Самый строгий уровень изоляции. Результат успешно завершённых транзакций эквивалентен их последовательному выполнению. Возможны ошибки сериализации, требующие повторного выполнения транзакции.
 
 The strictest isolation level. The result is equivalent to executing transactions sequentially. Serialization failures may require retrying a transaction.
-Это таблица стандартной модели SQL. Реальное поведение зависит от конкретной СУБД и реализации MVCC.
 
 
 PostgreSQL использует Read Committed по умолчанию. При Repeatable Read PostgreSQL обеспечивает snapshot isolation и предотвращает фантомные чтения, но допускает некоторые формы write skew.
