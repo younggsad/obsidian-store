@@ -1521,8 +1521,31 @@ For example, two transactions may independently deactivate different doctors eve
 |Read Committed|No|Possible|Possible|
 |Repeatable Read|No|No|Possible by standard|
 |Serializable|No|No|No|
+### 1. Read Uncommitted
 
+Транзакция может видеть неподтверждённые изменения других транзакций, которые впоследствии могут быть отменены.
+
+A transaction can read uncommitted changes made by other transactions, even if those changes are later rolled back.
+
+### 2. Read Committed
+
+Транзакция видит только подтверждённые изменения других транзакций. Повторное выполнение одного запроса может вернуть другой результат.
+
+A transaction can only read committed changes. Executing the same query twice may return different results.
+
+### 3. Repeatable Read
+
+Повторное чтение одной и той же строки возвращает одинаковые данные в рамках транзакции, если сама транзакция их не изменила. По стандарту SQL возможны фантомные чтения.
+
+Reading the same row multiple times within a transaction returns consistent data unless the transaction modifies it. The SQL standard allows phantom reads at this level.
+
+### 4. Serializable
+
+Самый строгий уровень изоляции. Результат успешно завершённых транзакций эквивалентен их последовательному выполнению. Возможны ошибки сериализации, требующие повторного выполнения транзакции.
+
+The strictest isolation level. The result is equivalent to executing transactions sequentially. Serialization failures may require retrying a transaction.
 Это таблица стандартной модели SQL. Реальное поведение зависит от конкретной СУБД и реализации MVCC.
+
 
 PostgreSQL использует Read Committed по умолчанию. При Repeatable Read PostgreSQL обеспечивает snapshot isolation и предотвращает фантомные чтения, но допускает некоторые формы write skew.
 
